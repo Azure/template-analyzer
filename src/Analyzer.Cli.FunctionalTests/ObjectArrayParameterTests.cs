@@ -58,9 +58,58 @@ namespace Analyzer.Cli.FunctionalTests
         }
 
         [TestMethod]
-        public async Task AnalyzeTemplate_DuplicateResources_ReportsProcessingError()
+        public void AnalyzeTemplate_EvaluableDependencyAfterUnrelatedFailure_DoesNotReportMissingChild()
+        {
+            const string template = """
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": { "rules": { "type": "array" } },
+                  "resources": [
+                    {
+                      "type": "Microsoft.Storage/storageAccounts",
+                      "apiVersion": "2021-04-01",
+                      "name": "[parameters('rules')[0].name]"
+                    },
+                    {
+                      "type": "Microsoft.Sql/servers",
+                      "apiVersion": "2021-11-01",
+                      "name": "[concat('par', 'ent')]"
+                    },
+                    {
+                      "type": "Microsoft.Sql/servers/databases",
+                      "apiVersion": "2021-11-01",
+                      "name": "parent/db",
+                      "dependsOn": ["[toLower('PARENT')]"]
+                    }
+                  ]
+                }
+                """;
+            const string rules = """
+                [{
+                  "id": "TA-DEPENDENCY-REPRO",
+                  "name": "ExistingChild",
+                  "evaluation": {
+                    "resourceType": "Microsoft.Sql/servers",
+                    "path": "resources",
+                    "exists": true
+                  }
+                }]
+                """;
+
+            var evaluation = TemplateAnalyzer.Create(false, false, rules)
+                .AnalyzeTemplate(template, "dependency.json").Single();
+
+            Assert.IsTrue(evaluation.Passed);
+        }
+
+        [DataTestMethod]
+        [DataRow("sql", DisplayName = "Literal duplicate")]
+        [DataRow("[parameters('rules')[0].name]", DisplayName = "Parameter-derived duplicate")]
+        public async Task AnalyzeTemplate_DuplicateResources_ReportsProcessingError(string name)
         {
             var template = JObject.Parse(File.ReadAllText(GetFixturePath("array.json")));
+            template["resources"][0]["name"] = name;
             template["resources"] = new JArray(template["resources"][0].DeepClone(), template["resources"][0].DeepClone());
             var templatePath = Path.Combine(Directory.GetCurrentDirectory(), $"DuplicateResources-{Guid.NewGuid()}.json");
             var outputPath = Path.ChangeExtension(templatePath, ".sarif");

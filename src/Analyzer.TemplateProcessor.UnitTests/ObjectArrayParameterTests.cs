@@ -159,6 +159,197 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor.UnitTests
             }
         }
 
+        [DataTestMethod]
+        [DataRow("[concat('par','ent')]")]
+        [DataRow("[toLower('PARENT')]")]
+        [DataRow("[resourceId('Microsoft.Sql/servers', 'parent')]")]
+        [DataRow("parent")]
+        public void ProcessTemplate_EvaluableIdentifiersAfterUnrelatedFailure_PreservesDependency(string dependency)
+        {
+            var template = CreateTemplate();
+            var unresolved = (JObject)template["resources"][1];
+            unresolved["name"] = "[parameters('rules')[0].name]";
+            unresolved["type"] = "Microsoft.Storage/storageAccounts";
+            unresolved.Remove("copy");
+            var parent = template["resources"][0];
+            parent["name"] = "[concat('par','ent')]";
+            var child = JObject.Parse("""
+                {
+                  "type": "Microsoft.Sql/servers/databases",
+                  "apiVersion": "2021-11-01",
+                  "name": "parent/db"
+                }
+                """);
+            child["dependsOn"] = new JArray(dependency);
+            template["resources"] = new JArray(unresolved, parent, child);
+            var processor = new ArmTemplateProcessor(template.ToString());
+
+            var resources = (JArray)processor.ProcessTemplate()["resources"];
+
+            Assert.AreEqual("parent", (string)resources[1]["name"]);
+            Assert.AreEqual("parent/db", (string)resources[1]["resources"].Single()["name"]);
+            Assert.AreEqual("resources[2]", processor.ResourceMappings["resources[1].resources[0]"]);
+        }
+
+        [DataTestMethod]
+        [DataRow("[concat('par', 'ent', copyIndex())]")]
+        [DataRow("[resourceId('Microsoft.Sql/servers', concat('parent', copyIndex()))]")]
+        public void ProcessTemplate_EvaluableCopyIdentifiersAfterUnrelatedFailure_UsesEachCopyContext(string dependency)
+        {
+            var template = CreateTemplate();
+            var unresolved = (JObject)template["resources"][1];
+            unresolved["name"] = "[parameters('rules')[0].name]";
+            unresolved["type"] = "Microsoft.Storage/storageAccounts";
+            unresolved.Remove("copy");
+            var parent = template["resources"][0];
+            parent["name"] = "[concat('parent', copyIndex())]";
+            parent["copy"] = new JObject { ["name"] = "parents", ["count"] = 2 };
+            var child = JObject.Parse("""
+                {
+                  "type": "Microsoft.Sql/servers/databases",
+                  "apiVersion": "2021-11-01",
+                  "name": "[concat('parent', copyIndex(), '/db')]",
+                  "copy": { "name": "databases", "count": 2 }
+                }
+                """);
+            child["dependsOn"] = new JArray(dependency);
+            template["resources"] = new JArray(unresolved, parent, child);
+            var processor = new ArmTemplateProcessor(template.ToString());
+
+            var resources = (JArray)processor.ProcessTemplate()["resources"];
+
+            Assert.AreEqual(5, resources.Count);
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.AreEqual($"parent{i}", (string)resources[i + 1]["name"]);
+                Assert.AreEqual($"parent{i}/db", (string)resources[i + 1]["resources"].Single()["name"]);
+                Assert.AreEqual("resources[2]", processor.ResourceMappings[$"resources[{i + 1}].resources[0]"]);
+            }
+        }
+
+        [DataTestMethod]
+        [DataRow("[parameters('rules')[0].name]", false)]
+        [DataRow("[parameters('rules')[0].name]", true)]
+        [DataRow("[concat('sql-', parameters('rules')[0].name)]", false)]
+        [DataRow("[format('sql-{0}', parameters('rules')[0].name)]", true)]
+        [DataRow("[parameters('rules')[parameters('rules')[0].index].name]", false)]
+        public void ProcessTemplate_DuplicateParameterDerivedNames_ThrowsExplicitError(string name, bool copied)
+        {
+            var template = CreateTemplate();
+            var resource = template["resources"][0];
+            resource["name"] = name;
+            if (copied)
+            {
+                resource["copy"] = new JObject { ["name"] = "servers", ["count"] = 2 };
+                template["resources"] = new JArray(resource);
+            }
+            else
+            {
+                template["resources"] = new JArray(resource, resource.DeepClone());
+            }
+
+            var exception = Assert.ThrowsException<ArgumentException>(() =>
+                new ArmTemplateProcessor(template.ToString()).ProcessTemplate());
+
+            StringAssert.Contains(exception.Message, "Duplicate resource declaration:");
+        }
+
+        [TestMethod]
+        public void ProcessResourcesAndOutputs_EquivalentUnresolvedExpressions_ThrowsExplicitError()
+        {
+            var template = CreateTemplate();
+            var resource = template["resources"][0];
+            resource["name"] = "[parameters('rules')[0].name]";
+            var duplicate = resource.DeepClone();
+            duplicate["name"] = "[parameters( 'rules' )[ 0 ].name]";
+            template["resources"] = new JArray(resource, duplicate);
+            var processor = new ArmTemplateProcessor(template.ToString());
+
+            var exception = Assert.ThrowsException<ArgumentException>(() =>
+                processor.ProcessResourcesAndOutputs(TemplateEngine.ParseTemplate(template.ToString())));
+
+            StringAssert.Contains(exception.Message, "Duplicate resource declaration:");
+        }
+
+        [DataTestMethod]
+        [DataRow("[parameters('rules')[copyIndex()].name]")]
+        [DataRow("[parameters('rules')[parameters('rules')[copyIndex()].index].name]")]
+        [DataRow("[concat('sql-', parameters('rules')[parameters('rules')[copyIndex()].index].name)]")]
+        public void ProcessTemplate_CopyDependentUnresolvedNames_PreservesCopies(string name)
+        {
+            var template = CreateTemplate();
+            template["resources"][1]["name"] = name;
+            var resources = (JArray)new ArmTemplateProcessor(template.ToString()).ProcessTemplate()["resources"];
+
+            Assert.AreEqual(3, resources.Count);
+            Assert.AreEqual(name, (string)resources[1]["name"]);
+            Assert.AreEqual(name, (string)resources[2]["name"]);
+        }
+
+        [DataTestMethod]
+        [DataRow("[variables('name')]", "[variables('name')]")]
+        [DataRow("[parameters('rules')[0].name]", "[parameters('RULES')[0].name]")]
+        public void ProcessResourcesAndOutputs_UnprovenExpressionEquality_PreservesDeclarations(string firstName, string secondName)
+        {
+            var template = CreateTemplate();
+            var first = template["resources"][0];
+            first["name"] = firstName;
+            var second = first.DeepClone();
+            second["name"] = secondName;
+            template["resources"] = new JArray(first, second);
+            var processor = new ArmTemplateProcessor(template.ToString());
+
+            var processed = processor.ProcessResourcesAndOutputs(TemplateEngine.ParseTemplate(template.ToString()));
+
+            Assert.AreEqual(2, processed.Resources.Length);
+        }
+
+        [DataTestMethod]
+        [DataRow("scope")]
+        [DataRow("condition")]
+        [DataRow("ancestor-condition")]
+        public void ProcessResourcesAndOutputs_UnprovenCoDeployment_PreservesUnresolvedDeclarations(string constraint)
+        {
+            var template = CreateTemplate();
+            var first = (JObject)template["resources"][0];
+            first["name"] = "[parameters('rules')[0].name]";
+            var second = (JObject)first.DeepClone();
+            if (constraint == "scope")
+            {
+                first["scope"] = "/subscriptions/sub/resourceGroups/first";
+                second["scope"] = "/subscriptions/sub/resourceGroups/second";
+            }
+            else if (constraint == "condition")
+            {
+                first["condition"] = false;
+                second["condition"] = "[parameters('deploy')]";
+            }
+            else
+            {
+                var parent = JObject.Parse("""
+                    {
+                      "type": "Microsoft.Sql/servers",
+                      "apiVersion": "2021-11-01",
+                      "name": "sql",
+                      "condition": false
+                    }
+                    """);
+                parent["resources"] = new JArray(first, second);
+                template["resources"] = new JArray(parent);
+            }
+            if (constraint != "ancestor-condition")
+            {
+                template["resources"] = new JArray(first, second);
+            }
+            var processor = new ArmTemplateProcessor(template.ToString());
+
+            var processed = processor.ProcessResourcesAndOutputs(TemplateEngine.ParseTemplate(template.ToString()));
+
+            Assert.AreEqual(2, constraint == "ancestor-condition"
+                ? processed.Resources[0].Resources.Length
+                : processed.Resources.Length);
+        }
+
         [TestMethod]
         public void ProcessResourcesAndOutputs_UnresolvedParent_DoesNotGuessNameBasedDependency()
         {

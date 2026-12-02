@@ -6,9 +6,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Azure.Deployments.Core.Configuration;
 using Azure.Deployments.Core.Definitions.Schema;
+using Azure.Deployments.Core.Entities;
+using Azure.Deployments.Core.Exceptions;
 using Azure.Deployments.Core.Resources;
 using Azure.Deployments.Expression.Engines;
+using Azure.Deployments.Expression.Expressions;
 using Azure.Deployments.Templates.Engines;
+using Azure.Deployments.Templates.Exceptions;
 using Azure.Deployments.Templates.Expressions;
 using Azure.Deployments.Templates.Extensions;
 using Microsoft.Azure.Templates.Analyzer.Utilities;
@@ -35,7 +39,7 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
         private readonly Dictionary<string, FlattenedResource> resolvedResources = new(StringComparer.OrdinalIgnoreCase);
 
         private sealed record FlattenedResource(
-            TemplateResource Resource, string ExpandedPath, string Name, string Type, bool HasResolvedName);
+            TemplateResource Resource, string ExpandedPath, string Name, string Type, bool HasResolvedName, bool IsUnconditional);
 
         /// <summary>
         /// Mapping between resources in the expanded template to their original resource in 
@@ -179,13 +183,13 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
         internal Template ProcessResourcesAndOutputs(Template template)
         {
             var evaluationHelper = GetTemplateFunctionEvaluationHelper(template);
-            SaveFlattenedResources(template.Resources);
+            SaveFlattenedResources(template.Resources, evaluationHelper);
 
             foreach (var resourceInfo in flattenedResources)
             {
                 ProcessTemplateResourceLanguageExpressions(resourceInfo.Resource, evaluationHelper);
 
-                CopyResourceDependants(resourceInfo.Resource);
+                CopyResourceDependants(resourceInfo.Resource, evaluationHelper);
 
                 if (!ResourceMappings.ContainsKey(resourceInfo.ExpandedPath))
                 {
@@ -225,15 +229,23 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
         /// Copies child resources into sub resources for parent resources.
         /// </summary>
         /// <param name="templateResource">The child resource.</param>
-        internal void CopyResourceDependants(TemplateResource templateResource)
+        /// <param name="evaluationHelper">Evaluation helper to resolve dependency identifiers.</param>
+        internal void CopyResourceDependants(TemplateResource templateResource, TemplateExpressionEvaluationHelper evaluationHelper)
         {
             if (templateResource.DependsOn == null)
             {
                 return;
             }
 
+            evaluationHelper.OnGetCopyContext = () => templateResource.CopyContext;
             foreach (var parentResourceIds in templateResource.DependsOn)
             {
+                if (!ResolveIdentifier(parentResourceIds, evaluationHelper))
+                {
+                    logger?.LogWarning("The dependency {dependency} of the resource at {resourcePath} could not be resolved. This dependency will not be inferred.", parentResourceIds.Value, templateResource.Path);
+                    continue;
+                }
+
                 string parentResourceName;
                 FlattenedResource parentResourceInfo = null;
                 // If the dependsOn references the resourceId
@@ -355,10 +367,12 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
         /// Flattens resources that are defined inside other resources.
         /// </summary>
         /// <param name="resources">Resources in the template.</param>
+        /// <param name="evaluationHelper">Evaluation helper to resolve resource names.</param>
         /// <param name="parent">Identity and source paths of the containing resource.</param>
-        private void SaveFlattenedResources(TemplateResource[] resources, FlattenedResource parent = null)
+        private void SaveFlattenedResources(TemplateResource[] resources, TemplateExpressionEvaluationHelper evaluationHelper, FlattenedResource parent = null)
         {
             var siblingNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var parameterDerivedNames = new HashSet<(string Type, string Name)>();
             for (int i = 0; i < resources.Length; i++)
             {
                 var resource = resources[i];
@@ -371,16 +385,29 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
                     resource.Path = $"resources[{i}]";
                 }
 
-                bool hasResolvedLocalName = !ExpressionsEngine.IsLanguageExpression(resource.Name.Value);
+                evaluationHelper.OnGetCopyContext = () => resource.CopyContext;
+                bool hasResolvedLocalName = ResolveIdentifier(resource.Name, evaluationHelper);
                 var resourceInfo = new FlattenedResource(
                     resource,
                     $"{(parent == null ? "" : parent.ExpandedPath + ".")}resources[{i}]",
                     parent == null ? resource.Name.Value : $"{parent.Name}/{resource.Name.Value}",
                     parent == null ? resource.Type.Value : $"{parent.Type}/{resource.Type.Value}",
-                    (parent?.HasResolvedName ?? true) && hasResolvedLocalName);
+                    (parent?.HasResolvedName ?? true) && hasResolvedLocalName,
+                    (parent?.IsUnconditional ?? true) && (resource.Condition == null ||
+                        (resource.Condition.Value?.Type == JTokenType.Boolean && resource.Condition.Value.Value<bool>())));
 
                 // A known local name still identifies duplicate siblings beneath an unresolved parent.
-                if (hasResolvedLocalName && !siblingNames.Add($"{resource.Name.Value} {resource.Type.Value}"))
+                bool duplicateName = hasResolvedLocalName && !siblingNames.Add($"{resource.Name.Value} {resource.Type.Value}");
+                if (!hasResolvedLocalName && resourceInfo.IsUnconditional && resource.Scope == null &&
+                    !ExpressionsEngine.IsLanguageExpression(resource.Type.Value))
+                {
+                    var expression = ExpressionsEngine.ParseLanguageExpression(resource.Name.Value);
+                    // This key proves equality only; it must never be used to bind dependencies.
+                    duplicateName = IsParameterDerived(expression) &&
+                        !parameterDerivedNames.Add((resource.Type.Value.ToUpperInvariant(), ExpressionsEngine.SerializeExpression(expression)));
+                }
+
+                if (duplicateName)
                 {
                     throw new ArgumentException($"Duplicate resource declaration: {resourceInfo.Name} {resourceInfo.Type}.");
                 }
@@ -399,10 +426,44 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
 
                 if (resource.Resources != null)
                 {
-                    SaveFlattenedResources(resource.Resources, resourceInfo);
+                    SaveFlattenedResources(resource.Resources, evaluationHelper, resourceInfo);
                 }
             }
         }
+
+        private bool ResolveIdentifier(TemplateGenericProperty<string> identifier, TemplateExpressionEvaluationHelper evaluationHelper)
+        {
+            if (!ExpressionsEngine.IsLanguageExpression(identifier.Value))
+            {
+                return true;
+            }
+
+            try
+            {
+                var value = ExpressionsEngine.EvaluateLanguageExpressionAsString(identifier.Value, evaluationHelper.EvaluationContext);
+                if (ExpressionsEngine.IsLanguageExpression(value))
+                {
+                    return false;
+                }
+
+                identifier.Value = value;
+                return true;
+            }
+            catch (Exception ex) when (ex is ExpressionException or TemplateValidationException)
+            {
+                logger?.LogDebug(ex, "The identifier expression {expression} could not be evaluated.", identifier.Value);
+                return false;
+            }
+        }
+
+        private static bool IsParameterDerived(LanguageExpression expression) =>
+            expression is JTokenExpression ||
+            (expression is FunctionExpression function &&
+                (function.Function.Equals("parameters", StringComparison.OrdinalIgnoreCase) ||
+                 function.Function.Equals("concat", StringComparison.OrdinalIgnoreCase) ||
+                 function.Function.Equals("format", StringComparison.OrdinalIgnoreCase)) &&
+                function.Parameters.All(IsParameterDerived) &&
+                function.Properties.All(IsParameterDerived));
 
         /// <summary>
         /// Processes language expressions in the properties property of the resources.
