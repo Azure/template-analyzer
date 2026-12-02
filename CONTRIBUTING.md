@@ -44,6 +44,8 @@ nuget pack Analyzer.Core.NuGet/Analyzer.Core.nuspec -Version $version -Propertie
 ```
 
 Use the same `configuration` for building and packing. For the CLI, also pass the runtime ID used when publishing, for example `-Properties "configuration=Release;runtimeId=win-x64"`.
+
+Package versions are managed in [Directory.Packages.props](./src/Directory.Packages.props). A bare version in a library `.nuspec` is a minimum, not an exact lock. If another dependency already requires that version or later, the minimum need not be repeated. When removing a security override, restore each packed library in a standalone project and use `dotnet list package --vulnerable --include-transitive` to check it. The CLI's PowerShell dependencies can otherwise mask an older version in a library.
  
 ### Code Structure
 1. Analyzer CLI (or another calling application) identifies JSON files (template and parameter files) and invokes Analyzer Core.
