@@ -22,6 +22,7 @@ using Bicep.Core.Registry;
 using Bicep.Core.Registry.Auth;
 using Bicep.Core.Registry.Catalog;
 using Bicep.Core.Registry.Catalog.Implementation.PublicRegistries;
+using Bicep.Core.Semantics;
 using Bicep.Core.Semantics.Namespaces;
 using Bicep.Core.SourceGraph;
 using Bicep.Core.Syntax;
@@ -158,5 +159,108 @@ namespace Microsoft.Azure.Templates.Analyzer.BicepProcessor
             return (stringWriter.ToString(), bicepMetadata);
         }
 #pragma warning restore VSTHRD002 // Avoid problematic synchronous waits
+
+        /// <summary>
+        /// Converts a Bicep parameters file into a <c>JSON</c> parameters file, and finds the Bicep template it is for.
+        /// </summary>
+        /// <param name="bicepParamPath">The Bicep parameters (<c>.bicepparam</c>) file path.</param>
+        /// <param name="restoreModules">
+        /// <c>true</c> to restore the modules of the template from registries, like <see cref="ConvertBicepToJson(string)"/> does;
+        /// <c>false</c> to skip module restore, in which case registry modules must already be cached.
+        /// </param>
+        /// <returns>
+        /// The local template selected by <c>using</c> and either the JSON parameters or diagnostic codes.
+        /// A failed compilation still identifies the template, so callers can skip that scenario instead of scanning defaults.
+        /// </returns>
+        /// <remarks>
+        /// The values are those assigned in the file, so they do not include the default values of the template.
+        /// Environment variables are not available, so a parameters file that uses <c>readEnvironmentVariable</c> can't be converted.
+        /// Files that are loaded by the parameters file (for example, with <c>loadJsonContent</c>) are read each time it is converted.
+        /// A parameter assigned a reference to a secret (like <c>getSecret</c>) has a reference instead of a value in the result.
+        /// </remarks>
+        /// <exception cref="ArgumentException"><paramref name="bicepParamPath"/> is null or empty.</exception>
+        /// <exception cref="FileNotFoundException">The parameters file does not exist.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// The file doesn't declare an existing local Bicep template with <c>using</c>.
+        /// </exception>
+        public static BicepParameterCompilation ConvertBicepParamToJson(string bicepParamPath, bool restoreModules = true)
+        {
+            if (string.IsNullOrWhiteSpace(bicepParamPath))
+            {
+                throw new ArgumentException("The path of the parameters file is required.", nameof(bicepParamPath));
+            }
+
+            string fullPath = Path.GetFullPath(bicepParamPath);
+            if (!File.Exists(fullPath))
+            {
+                throw new FileNotFoundException("The Bicep parameters file does not exist.", fullPath);
+            }
+
+            // Each compilation needs a fresh auxiliary file cache and must not use the scanner's environment.
+            var environment = new SourceAnalysisEnvironment();
+            using var services = new ServiceCollection()
+                .AddBicepCore()
+                .AddSingleton<IEnvironment>(environment)
+                .BuildServiceProvider();
+            var compiler = services.GetRequiredService<BicepCompiler>();
+            var parametersFileUri = new Uri(fullPath);
+
+#pragma warning disable VSTHRD002 // Avoid problematic synchronous waits
+            var compilation = restoreModules
+                ? compiler.CreateCompilation(parametersFileUri).Result
+                : compiler.CreateCompilationWithoutRestore(parametersFileUri);
+#pragma warning restore VSTHRD002 // Avoid problematic synchronous waits
+
+            var model = compilation.GetEntrypointSemanticModel();
+
+            if (!model.Root.TryGetBicepFileSemanticModelViaUsing().IsSuccess(out var referencedModel) ||
+                referencedModel is not SemanticModel templateModel ||
+                !templateModel.SourceFile.Uri.IsFile ||
+                !templateModel.SourceFile.Uri.LocalPath.EndsWith(".bicep", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("The parameters file must use a local Bicep template that exists, with the 'using' declaration.");
+            }
+
+            string templatePath = Path.GetFullPath(templateModel.SourceFile.Uri.LocalPath);
+            using var stringWriter = new StringWriter();
+            var emitResult = new ParametersEmitter(model).Emit(stringWriter);
+
+            // Even a fallback in readEnvironmentVariable would depend on the machine doing the scan.
+            if (environment.VariableRequested)
+            {
+                return new BicepParameterCompilation(templatePath, null, ["EnvironmentVariableUnavailable"]);
+            }
+
+            if (emitResult.Status != EmitStatus.Succeeded)
+            {
+                // Diagnostic messages can include parameter values.
+                var errors = emitResult.Diagnostics
+                    .Where(diagnostic => diagnostic.Level == DiagnosticLevel.Error)
+                    .Select(diagnostic => diagnostic.Code)
+                    .Distinct()
+                    .ToArray();
+                return new BicepParameterCompilation(templatePath, null, errors);
+            }
+
+            return new BicepParameterCompilation(templatePath, stringWriter.ToString(), []);
+        }
+
+        /// <summary>
+        /// An environment without environment variables.
+        /// </summary>
+        private sealed class SourceAnalysisEnvironment : IEnvironment
+        {
+            public string CurrentDirectory => SysEnvironment.CurrentDirectory;
+
+            public bool VariableRequested { get; private set; }
+
+            public string GetVariable(string variable)
+            {
+                VariableRequested = true;
+                return null;
+            }
+
+            public IEnumerable<string> GetVariableNames() => [];
+        }
     }
 }
