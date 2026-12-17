@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "known": { "type": "bool", "defaultValue": true },
+    "unknown": { "type": "bool" }
+  },
+  "resources": {
+    "fromKnown": {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "fromKnown",
+      "location": "eastus",
+      "properties": { "enabled": "[parameters('known')]" }
+    },
+    "fromUnknown": {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "fromUnknown",
+      "location": "eastus",
+      "properties": { "enabled": "[parameters('unknown')]" }
+    },
+    "literal": {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "literal",
+      "location": "eastus",
+      "properties": { "enabled": true }
+    },
+    "looped": {
+      "copy": { "name": "looped", "count": 2 },
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "[format('looped{0}', copyIndex())]",
+      "location": "eastus",
+      "properties": { "enabled": true }
+    }
+  }
+}

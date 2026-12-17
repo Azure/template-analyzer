@@ -92,13 +92,26 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine.Expressions
 
                 foreach (var propertyToEvaluate in expandedScopes)
                 {
-                    // Evaluate this path if either (a) there is no Where condition to evaluate, or (b) the Where expression passed for this path.
-                    // Do not pass a line number resolver to Where because line numbers in these evaluations do not matter.
-                    var whereEvaluation = Where?.Evaluate(propertyToEvaluate, jsonLineNumberResolver: null);
-                    if (whereEvaluation == null || whereEvaluation.Any(w => w.Passed && w.HasResults))
+                    var where = Where?.Evaluate(propertyToEvaluate, jsonLineNumberResolver: null);
+                    if (where != null && !where.Any(w => w.Passed && w.HasResults))
                     {
-                        // Perform the evaluation on this scope/path
-                        evaluations.AddRange(doEvaluation(propertyToEvaluate));
+                        // An unknown input may have hidden a passing alternative. Keep its guard, not a reportable result.
+                        evaluations.Add(new JsonRuleEvaluation(this, passed: false, evaluations: []) { SkippedWhere = where });
+                        continue;
+                    }
+
+                    string typePath = string.IsNullOrEmpty(ResourceType) || initialScope?.Path == null
+                        ? null
+                        : string.IsNullOrEmpty(initialScope.Path) ? "type" : $"{initialScope.Path}.type";
+
+                    foreach (var evaluation in doEvaluation(propertyToEvaluate))
+                    {
+                        if (typePath != null || where != null)
+                        {
+                            (evaluation.Conditions ??= []).Add((typePath, where));
+                        }
+
+                        evaluations.Add(evaluation);
                     }
                 }
             }

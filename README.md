@@ -92,6 +92,9 @@ Template Analyzer loads its JSON rules from `Rules/BuiltInRules.json` next to th
 
 The bundled [PSRule for Azure rules](./docs/built-in-rules.md#powershell-based-rules) run separately. Supplying custom JSON rules does not disable them. The CLI uses its security baseline by default; `--include-non-security-rules` selects the broader PSRule baseline.
 
+### Using Template Analyzer from code
+The `Azure.Templates.Analyzer.Core` library lets callers [distinguish ARM and Bicep findings supported by the source from those that depend on placeholders](./docs/resolved-values.md). This metadata does not change which findings the CLI reports.
+
 ## Contributing
 This project welcomes contributions and suggestions. Please see the [Contribution Guide](./CONTRIBUTING.md) for more details about how to contribute to Template Analyzer. Most contributions require you to agree to a Contributor License Agreement (CLA) declaring that you have the right to, and actually do, grant us the rights to use your contribution. For details, visit https://cla.microsoft.com.
 

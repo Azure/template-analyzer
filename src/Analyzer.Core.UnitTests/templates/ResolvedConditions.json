@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "knownKind": { "type": "string", "defaultValue": "special" },
+    "placeholderKind": { "type": "string", "allowedValues": [ "special", "other" ] }
+  },
+  "resources": [
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "literalKind",
+      "location": "eastus",
+      "kind": "special",
+      "properties": { "conditional": true }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "knownKind",
+      "location": "eastus",
+      "kind": "[parameters('knownKind')]",
+      "properties": { "conditional": true }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "placeholderKind",
+      "location": "eastus",
+      "kind": "[parameters('placeholderKind')]",
+      "properties": { "conditional": true }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "otherKind",
+      "location": "eastus",
+      "kind": "other",
+      "properties": { "conditional": true }
+    }
+  ]
+}

@@ -48,6 +48,7 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine.Expressions
             return EvaluateInternal(jsonScope, scope =>
             {
                 List<JsonRuleEvaluation> jsonRuleEvaluations = new List<JsonRuleEvaluation>();
+                List<JsonRuleEvaluation> skipped = null;
                 bool? evaluationPassed = null;
 
                 foreach (var expression in Expressions)
@@ -65,12 +66,16 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine.Expressions
 
                             jsonRuleEvaluations.Add(evaluation);
                         }
+                        else
+                        {
+                            (skipped ??= []).Add(evaluation);
+                        }
                     }
                 }
 
                 evaluationPassed |= jsonRuleEvaluations.Count == 0;
 
-                return new JsonRuleEvaluation(this, evaluationPassed.Value, jsonRuleEvaluations);
+                return new JsonRuleEvaluation(this, evaluationPassed.Value, jsonRuleEvaluations) { Skipped = skipped };
             });
         }
     }

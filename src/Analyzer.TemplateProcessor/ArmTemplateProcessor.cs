@@ -30,6 +30,11 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
     /// </summary>
     public class ArmTemplateProcessor
     {
+        /// <summary>
+        /// The value of the outputs of the processed template that could not be evaluated.
+        /// </summary>
+        internal const string NotParsedOutputValue = "NOT_PARSED";
+
         private readonly string armTemplate;
         private readonly string apiVersion;
         private readonly ILogger logger;
@@ -57,6 +62,13 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
         /// <c>2</c> if <c>"languageVersion": "2.0"</c> is specified in the template processed; otherwise, <c>1</c>.
         /// </value>
         public int LanguageVersion { get; private set; } = 1;
+
+        /// <summary>
+        /// Whether the processing of the language expressions of the template stopped because of an error, which leaves part of the template
+        /// as it is in the original: for example, the values of the parameters, and the copies and child resources that were not expanded.
+        /// The error is reported to the logger.
+        /// </summary>
+        public bool IsPartiallyProcessed { get; private set; }
 
         /// <summary>
         ///  Constructor for the ARM Template Processing library
@@ -119,6 +131,7 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
         internal Template ParseAndValidateTemplate(InsensitiveDictionary<JToken> parameters, InsensitiveDictionary<JToken> metadata)
         {
             Dictionary<string, (string, int)> copyNameMap = [];
+            IsPartiallyProcessed = false;
 
             Template template = TemplateEngine.ParseTemplate(armTemplate);
 
@@ -161,6 +174,7 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
                 }
 
                 // Do not throw if there was another issue with evaluating language expressions
+                IsPartiallyProcessed = true;
 
                 logger?.LogWarning(ex, "An exception occurred when processing the template language expressions");
             }
@@ -217,7 +231,7 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
                         logger?.LogWarning("The parsing of the template output named {outputName} failed", outputKey);
                         logger?.LogDebug("Output value: {outputValue}", template.Outputs[outputKey]?.Value?.Value?.ToString());
 
-                        template.Outputs[outputKey].Value.Value = new JValue("NOT_PARSED");
+                        template.Outputs[outputKey].Value.Value = new JValue(NotParsedOutputValue);
                     }
                 }
             }

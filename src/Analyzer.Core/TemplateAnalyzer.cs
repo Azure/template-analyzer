@@ -96,7 +96,11 @@ namespace Microsoft.Azure.Templates.Analyzer.Core
         /// <param name="template">The template contents.</param>
         /// <param name="templateFilePath">The template file path. It's needed to analyze Bicep files and to run the PowerShell based rules.</param>
         /// <param name="parameters">The parameters for the template.</param>
-        /// <returns>An enumerable of TemplateAnalyzer evaluations.</returns>
+        /// <returns>
+        /// An enumerable of TemplateAnalyzer evaluations.
+        /// The failed results of the evaluations that failed have <see cref="Result.ValueOrigin"/> set,
+        /// to tell if the value that failed the rule is known from the template or comes from a placeholder.
+        /// </returns>
         public IEnumerable<IEvaluation> AnalyzeTemplate(string template, string templateFilePath, string parameters = null)
         {
             if (template == null) throw new ArgumentNullException(nameof(template));
@@ -168,11 +172,12 @@ namespace Microsoft.Azure.Templates.Analyzer.Core
                 PathPrefix = pathPrefix,
                 ParentContext = parentContext,
                 LanguageVersion = armTemplateProcessor.LanguageVersion,
+                IsPartiallyProcessed = armTemplateProcessor.IsPartiallyProcessed,
             };
 
             try
             {
-                IEnumerable<IEvaluation> evaluations = this.jsonRuleEngine.AnalyzeTemplate(templateContext);
+                IEnumerable<IEvaluation> evaluations = AnalyzeJsonRules(templateContext, GetSuppliedParameters(parameters));
 
                 if (this.powerShellRuleEngine is not null)
                 {
@@ -250,6 +255,52 @@ namespace Microsoft.Azure.Templates.Analyzer.Core
             using var streamReader = new StreamReader(fileStream);
 
             return streamReader.ReadToEnd();
+        }
+
+        /// <summary>
+        /// Gets the values supplied for the parameters of a template.
+        /// </summary>
+        /// <param name="parameters">The parameters for the template, as a parameters file in <c>JSON</c>. It was already used to process the template, so it's valid.</param>
+        /// <returns>The <c>parameters</c> object of the parameters file, or null if there are no supplied values.</returns>
+        private static JObject GetSuppliedParameters(string parameters)
+        {
+            return string.IsNullOrEmpty(parameters)
+                ? null
+                : JObject.Parse(parameters).InsensitiveToken("parameters") as JObject;
+        }
+
+        /// <summary>
+        /// Resolves each input at most once per template and parameter scenario. The JSON engine combines
+        /// those inputs according to the rule tree. PowerShell results have no JSON paths.
+        /// </summary>
+        private IEnumerable<IEvaluation> AnalyzeJsonRules(TemplateContext templateContext, JObject suppliedParameters)
+        {
+            var originsByPath = new Dictionary<string, ValueOrigin>(StringComparer.Ordinal);
+
+            ValueOrigin GetOrigin(string path)
+            {
+                if (originsByPath.TryGetValue(path, out var origin))
+                {
+                    return origin;
+                }
+
+                try
+                {
+                    origin = ValueOriginAnalyzer.GetValueOrigin(templateContext, path, suppliedParameters);
+                }
+                catch (Exception e) when (e is ArgumentException or InvalidOperationException or JsonException)
+                {
+                    this.logger?.LogDebug(e, "The origin of the value at {jsonPath} could not be determined", path);
+                    origin = ValueOrigin.NotDetermined;
+                }
+
+                return originsByPath[path] = origin;
+            }
+
+            foreach (var evaluation in this.jsonRuleEngine.AnalyzeTemplate(templateContext, GetOrigin))
+            {
+                yield return evaluation;
+            }
         }
 
         /// <summary>

@@ -63,5 +63,13 @@ namespace Microsoft.Azure.Templates.Analyzer.Types
         /// The language version of the template
         /// </summary>
         public int LanguageVersion { get; set; } = 1;
+
+        /// <summary>
+        /// Whether the processing of the expressions of the template stopped because of an error, so <see cref="ExpandedTemplate"/>
+        /// still has part of the template as it is in <see cref="OriginalTemplate"/>: for example, the values of the parameters,
+        /// and the copies and child resources that were not expanded.
+        /// The results of the rules for such a template may not be real failures: for example, when a rule is satisfied by a child resource that was not attached to its parent.
+        /// </summary>
+        public bool IsPartiallyProcessed { get; set; }
     }
 }

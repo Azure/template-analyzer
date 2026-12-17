@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "known": { "type": "bool", "defaultValue": true },
+    "list": { "type": "array", "defaultValue": [1, 2] }
+  },
+  "resources": [
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "fromLambda",
+      "location": "eastus",
+      "properties": { "enabled": "[not(empty(map(parameters('list'), lambda('x', add(lambdaVariables('x'), 1)))))]" }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "[concat('copied', copyIndex())]",
+      "copy": { "name": "widgets", "count": 2 },
+      "location": "eastus",
+      "properties": { "enabled": "[parameters('known')]" }
+    }
+  ]
+}

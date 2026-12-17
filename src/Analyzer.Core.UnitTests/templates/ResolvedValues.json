@@ -1,0 +1,79 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "enabledByDefault": { "type": "bool", "defaultValue": true },
+    "disabledByDefault": { "type": "bool", "defaultValue": false },
+    "withoutDefault": { "type": "bool" },
+    "secretFlag": { "type": "securestring", "defaultValue": "true" }
+  },
+  "variables": {
+    "settings": { "enabled": "[parameters('enabledByDefault')]" },
+    "aliasOfWithoutDefault": "[parameters('withoutDefault')]"
+  },
+  "resources": [
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "fromParameter",
+      "location": "eastus",
+      "properties": { "enabled": "[parameters('enabledByDefault')]" }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "fromVariable",
+      "location": "eastus",
+      "properties": { "enabled": "[variables('settings').enabled]" }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "fromFunction",
+      "location": "eastus",
+      "properties": { "enabled": "[empty(objectKeys(createObject()))]" }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "passing",
+      "location": "eastus",
+      "properties": { "enabled": "[parameters('disabledByDefault')]" }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "fromParameterWithoutDefault",
+      "location": "eastus",
+      "properties": { "enabled": "[variables('aliasOfWithoutDefault')]" }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "fromSecureParameter",
+      "location": "eastus",
+      "properties": { "enabled": "[bool(parameters('secretFlag'))]" }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "fromDeploymentContext",
+      "location": "eastus",
+      "properties": { "enabled": "[equals(resourceGroup().location, 'westus2')]" }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "literal",
+      "location": "eastus",
+      "properties": { "enabled": true }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "missingSetting",
+      "location": "eastus",
+      "properties": { "enabled": false }
+    }
+  ]
+}
