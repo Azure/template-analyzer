@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "protocol": { "type": "string", "allowedValues": [ "http", "https" ] }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ApiManagement/service/apis",
+      "apiVersion": "2021-12-01-preview",
+      "name": "service/mixed",
+      "properties": {
+        "protocols": [
+          "http",
+          "[parameters('protocol')]"
+        ]
+      }
+    }
+  ]
+}

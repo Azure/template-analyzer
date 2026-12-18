@@ -15,7 +15,6 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.BuiltInRuleTests
     [TestClass]
     public class TestRunner
     {
-        private static readonly Dictionary<string, IEnumerable<IEvaluation>> templateEvaluations = new();
         private static TemplateAnalyzer templateAnalyzer;
 
         [ClassInitialize]
@@ -25,11 +24,11 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.BuiltInRuleTests
         }
 
         /// <summary>
-        /// Runs a test defined in a test configuration file in the Tests directory.
+        /// Checks each failing source line and its value origin against the rule's fixture.
         /// </summary>
         /// <param name="ruleExpectations">The test configuration to run.</param>
-        [DataTestMethod]
-        [DynamicData(nameof(GetTests), DynamicDataSourceType.Method, DynamicDataDisplayName = nameof(GetTestDisplayName))]
+        [TestMethod]
+        [DynamicData(nameof(GetTests), DynamicDataDisplayName = nameof(GetTestDisplayName))]
         public void TestRules(TestConfiguration ruleExpectations)
         {
             // Verify test config is valid (decided in GetTests function below).
@@ -45,28 +44,24 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.BuiltInRuleTests
             var templateFilePath = Path.Combine(Directory.GetCurrentDirectory(), ruleExpectations.Template);
             var evaluations = templateAnalyzer.AnalyzeTemplate(testTemplate, templateFilePath: templateFilePath);
 
-            // Find any instances of the rule being tested
-            var thisRuleEvaluations = evaluations.Where(e => e.RuleId.Equals(ruleExpectations.RuleId, StringComparison.OrdinalIgnoreCase)).ToList();
+            // Different branches can fail on the same line. Keep each occurrence paired with its origin.
+            var actual = evaluations
+                .Where(e => !e.Passed && e.RuleId.Equals(ruleExpectations.RuleId, StringComparison.OrdinalIgnoreCase))
+                .SelectMany(e => e.GetFailedResults())
+                .Select(result => (result.SourceLocation.LineNumber, result.ValueOrigin))
+                .ToArray();
+            var expected = ruleExpectations.ReportedFailures
+                .Select(failure => (failure.LineNumber, failure.ValueOrigin))
+                .ToArray();
 
-            // Get all lines reported as failed
-            var failingLines = thisRuleEvaluations
-                .Where(e => !e.Passed)
-                .SelectMany(e => e.GetFailedResults().Select(r => r.SourceLocation.LineNumber))
-                .ToList();
-
-            failingLines.Sort();
-
-            // Verify all expected lines are reported
-            var expectedLines = ruleExpectations.ReportedFailures.Select(failure => failure.LineNumber).ToList();
-            expectedLines.Sort();
-            Assert.IsTrue(failingLines.SequenceEqual(expectedLines),
-                "Expected failing lines do not match actual failed lines." + Environment.NewLine +
-                $"Expected: [{string.Join(",", expectedLines)}]  Actual: [{string.Join(",", failingLines)}]" +
-                (failingLines.Count > 0 ? "" : Environment.NewLine + "(Do the test directory and test config have the same name as the RuleId being tested?)"));
+            CollectionAssert.AreEquivalent(expected, actual,
+                $"Expected (line, origin): [{string.Join(", ", expected)}]{Environment.NewLine}" +
+                $"Actual (line, origin): [{string.Join(", ", actual)}]" +
+                (actual.Length > 0 ? "" : Environment.NewLine + "(Do the test directory and test config have the same name as the RuleId being tested?)"));
         }
 
         /// <summary>
-        /// Reads all test configuration files from the Tests directory and provides them to <see cref="TestRule"/> to run the test.
+        /// Reads all test configuration files from the Tests directory and provides them to <see cref="TestRules"/> to run the test.
         /// </summary>
         /// <returns>All the test configurations to run tests with.</returns>
         public static IEnumerable<object[]> GetTests()
@@ -95,13 +90,22 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.BuiltInRuleTests
                     errorMessage = e.Message;
                 }
 
-                if (errorMessage != null)
+                if (tests == null)
                 {
                     // yield return is not allowed inside a catch block.
-                    yield return InvalidTestConfig(testDirectoryName, errorMessage);
+                    yield return InvalidTestConfig(testDirectoryName, errorMessage ?? "Expected an array of test configurations.");
                     continue;
                 }
-                
+
+                var templates = Directory.EnumerateFiles(testDirectoryName)
+                    .Where(path => path != testConfigFile && Path.GetExtension(path) is ".json" or ".bicep")
+                    .Select(Path.GetFileName);
+                foreach (var template in templates.Except(tests.Select(test => test.Template)))
+                {
+                    yield return InvalidTestConfig(Path.Combine(testDirectoryName, template),
+                        $"No test is configured for {template} in {ruleId}.json.");
+                }
+
                 foreach (var test in tests)
                 {
                     if (string.IsNullOrEmpty(test.Template) || test.ReportedFailures == null)
@@ -125,7 +129,7 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.BuiltInRuleTests
         /// Generates the test display name based on the test configuration used for a test.
         /// </summary>
         /// <param name="_">Not used, but input is required in order to match the function signature expected by MSTest.</param>
-        /// <param name="input">The test input given to <see cref="TestRule"/>.</param>
+        /// <param name="input">The test input given to <see cref="TestRules"/>.</param>
         /// <returns>The display name of the test.</returns>
         public static string GetTestDisplayName(MethodInfo _, object[] input) => input?[0] is TestConfiguration test ? test.DisplayName : "Unknown";
 

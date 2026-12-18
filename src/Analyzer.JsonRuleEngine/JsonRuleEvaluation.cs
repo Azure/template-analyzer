@@ -17,10 +17,10 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine
         private IEnumerable<IEvaluation> evaluationsEvaluatedTrue;
         private IEnumerable<IEvaluation> evaluationsEvaluatedFalse;
 
-        private IEnumerable<IEvaluation> evaluations;
+        private IEnumerable<JsonRuleEvaluation> evaluations;
         private Result directResult;
 
-        private List<IEvaluation> cachedEvaluations;
+        private List<JsonRuleEvaluation> cachedEvaluations;
 
         /// <summary>
         /// Gets or sets the JSON rule this evaluation is for.
@@ -61,7 +61,25 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine
 
         public Result Result => directResult;
 
-        public IEnumerable<IEvaluation> Evaluations => cachedEvaluations ??= evaluations.ToList();
+        public IEnumerable<IEvaluation> Evaluations => Children;
+
+        /// <summary>Evaluated children, excluding scopes skipped by the rule.</summary>
+        internal IReadOnlyList<JsonRuleEvaluation> Children => cachedEvaluations ??= evaluations.ToList();
+
+        /// <summary>Scope conditions, including those forwarded by enclosing negations.</summary>
+        internal List<(string TypePath, IEnumerable<JsonRuleEvaluation> Where)> Conditions { get; set; }
+
+        /// <summary>The failed condition of a skipped scope, never a reportable failure.</summary>
+        internal IEnumerable<JsonRuleEvaluation> SkippedWhere { get; init; }
+
+        /// <summary>The collection on which a wildcard found no matching paths.</summary>
+        internal string UnmatchedCollectionPath { get; init; }
+
+        /// <summary>Children that did not apply but could apply with different inputs.</summary>
+        internal List<JsonRuleEvaluation> Skipped { get; init; }
+
+        /// <summary>Inputs that establish this node's outcome for the current scenario.</summary>
+        internal JsonRuleOrigins Origins { get; set; }
 
         /// <summary>
         /// Whether or not there are any results associated with this <see cref="JsonRuleEvaluation"/>.
@@ -107,7 +125,7 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine
         public JsonRuleEvaluation(Expression expression, bool passed, Result result)
         {
             this.directResult = result ?? throw new ArgumentNullException(nameof(result));
-            (this.Expression, this.Passed, this.evaluations) = (expression, passed, Enumerable.Empty<IEvaluation>());
+            (this.Expression, this.Passed, this.evaluations) = (expression, passed, Enumerable.Empty<JsonRuleEvaluation>());
         }
     }
 }

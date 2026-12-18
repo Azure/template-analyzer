@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "placeholderMode": { "type": "string" },
+    "knownMode": { "type": "string", "defaultValue": "insecure" }
+  },
+  "resources": [
+    {
+      "type": "Contoso.ScannerTests/alternatives",
+      "apiVersion": "2021-04-01",
+      "name": "literals",
+      "location": "eastus",
+      "properties": {
+        "primary": false,
+        "mode": "insecure"
+      }
+    },
+    {
+      "type": "Contoso.ScannerTests/alternatives",
+      "apiVersion": "2021-04-01",
+      "name": "placeholder",
+      "location": "eastus",
+      "properties": {
+        "primary": false,
+        "mode": "[parameters('placeholderMode')]"
+      }
+    },
+    {
+      "type": "Contoso.ScannerTests/alternatives",
+      "apiVersion": "2021-04-01",
+      "name": "known",
+      "location": "eastus",
+      "properties": {
+        "primary": false,
+        "mode": "[parameters('knownMode')]"
+      }
+    },
+    {
+      "type": "Contoso.ScannerTests/alternatives",
+      "apiVersion": "2021-04-01",
+      "name": "missingMode",
+      "location": "eastus",
+      "properties": {
+        "primary": false
+      }
+    },
+    {
+      "type": "Contoso.ScannerTests/alternatives",
+      "apiVersion": "2021-04-01",
+      "name": "passes",
+      "location": "eastus",
+      "properties": {
+        "primary": true,
+        "mode": "[parameters('placeholderMode')]"
+      }
+    }
+  ]
+}

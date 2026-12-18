@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "count": { "type": "int", "defaultValue": 2 },
+    "unknownCount": { "type": "int" }
+  },
+  "resources": [
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "literalCopy",
+      "location": "eastus",
+      "properties": {
+        "copy": [ { "name": "rules", "count": 1, "input": { "enabled": true } } ]
+      }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "resolvedCopy",
+      "location": "eastus",
+      "properties": {
+        "copy": [ { "name": "rules", "count": "[parameters('count')]", "input": { "enabled": true } } ]
+      }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "unresolvedCopy",
+      "location": "eastus",
+      "properties": {
+        "copy": [ { "name": "rules", "count": "[parameters('unknownCount')]", "input": { "enabled": true } } ]
+      }
+    },
+    {
+      "type": "Contoso.ScannerTests/widgets",
+      "apiVersion": "2021-04-01",
+      "name": "indexedCopy",
+      "location": "eastus",
+      "properties": {
+        "copy": [ { "name": "rules", "count": 1, "input": { "enabled": "[equals(copyIndex('rules'), 0)]" } } ]
+      }
+    }
+  ]
+}

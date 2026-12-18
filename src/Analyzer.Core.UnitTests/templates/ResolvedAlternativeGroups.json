@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "placeholderEndpoint": { "type": "string" },
+    "placeholderFlag": { "type": "string" }
+  },
+  "resources": [
+    {
+      "type": "Contoso.ScannerTests/audits",
+      "apiVersion": "2021-04-01",
+      "name": "endpointFromParameter",
+      "location": "eastus",
+      "properties": {
+        "monitor": false,
+        "endpoint": "[parameters('placeholderEndpoint')]",
+        "retentionDays": 30
+      }
+    },
+    {
+      "type": "Contoso.ScannerTests/audits",
+      "apiVersion": "2021-04-01",
+      "name": "everythingFromParameters",
+      "location": "eastus",
+      "properties": {
+        "monitor": "[parameters('placeholderFlag')]",
+        "endpoint": "[parameters('placeholderEndpoint')]",
+        "retentionDays": 30
+      }
+    },
+    {
+      "type": "Contoso.ScannerTests/audits",
+      "apiVersion": "2021-04-01",
+      "name": "noEndpoint",
+      "location": "eastus",
+      "properties": {
+        "monitor": false,
+        "retentionDays": 30
+      }
+    },
+    {
+      "type": "Contoso.ScannerTests/audits",
+      "apiVersion": "2021-04-01",
+      "name": "retainedLongEnough",
+      "location": "eastus",
+      "properties": {
+        "monitor": false,
+        "endpoint": "[parameters('placeholderEndpoint')]",
+        "retentionDays": 90
+      }
+    }
+  ]
+}

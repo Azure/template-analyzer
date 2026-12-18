@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using Microsoft.Azure.Templates.Analyzer.Types;
 using Newtonsoft.Json;
 
 namespace Microsoft.Azure.Templates.Analyzer.Core.BuiltInRuleTests
@@ -24,5 +25,8 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.BuiltInRuleTests
     {
         [JsonProperty]
         public int LineNumber;
+
+        [JsonProperty]
+        public ValueOrigin ValueOrigin = ValueOrigin.Literal;
     }
 }

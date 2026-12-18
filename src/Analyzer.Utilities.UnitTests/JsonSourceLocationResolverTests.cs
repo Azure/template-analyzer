@@ -252,8 +252,8 @@ namespace Microsoft.Azure.Templates.Analyzer.Utilities.UnitTests
         public void ResolveSourceLocation_ReturnsCorrectLineNumber(string path, object[] pathInOrginalTemplate, string _)
         {
             // Resolve line number
-            var resolvedLineNumber = new JsonSourceLocationResolver(templateContext)
-                .ResolveSourceLocation(path).LineNumber;
+            var resolver = new JsonSourceLocationResolver(templateContext);
+            var resolvedLineNumber = resolver.ResolveSourceLocation(path).LineNumber;
 
             // Get expected line number
             var tokenInOriginalTemplate = templateContext.OriginalTemplate;
@@ -264,6 +264,9 @@ namespace Microsoft.Azure.Templates.Analyzer.Utilities.UnitTests
 
             var expectedLineNumber = (tokenInOriginalTemplate as IJsonLineInfo).LineNumber;
             Assert.AreEqual(expectedLineNumber, resolvedLineNumber);
+            Assert.AreSame(
+                pathInOrginalTemplate.Length == 0 ? null : tokenInOriginalTemplate,
+                resolver.ResolveOriginalToken(path, InsensitivePathNotFoundBehavior.LastValid));
         }
 
         [DataTestMethod]
@@ -357,6 +360,30 @@ namespace Microsoft.Azure.Templates.Analyzer.Utilities.UnitTests
                     ParentContext = null
                 })
                 .ResolveSourceLocation("path");
+        }
+
+        [TestMethod]
+        [DataRow("", "", DisplayName = "Template root")]
+        [DataRow("resources[5]", "resources[1]", DisplayName = "Whole copied resource")]
+        [DataRow("resources[5].properties.anotherProperty", "resources[1].properties.anotherProperty", DisplayName = "Path is in a copied resource")]
+        [DataRow("resources[1].resources[0].resources[1]", "resources[4]", DisplayName = "Whole grandchild resource")]
+        public void ResolveOriginalToken_PathExistsInOriginalTemplate_ReturnsTokenOfThePath(string path, string expectedPathInOriginalTemplate)
+        {
+            var expectedToken = templateContext.OriginalTemplate.SelectToken(expectedPathInOriginalTemplate);
+
+            var token = new JsonSourceLocationResolver(templateContext).ResolveOriginalToken(path);
+
+            Assert.IsNotNull(expectedToken);
+            Assert.AreSame(expectedToken, token);
+        }
+
+        [TestMethod]
+        [DataRow("resources[5].properties.missingProperty", DisplayName = "Property is not in a copied resource")]
+        [DataRow("parameters.parameter1.maxValue", DisplayName = "Property is not in a parameter")]
+        [DataRow("resources[7]", DisplayName = "Unmapped resource")]
+        public void ResolveOriginalToken_PathDoesNotExistInOriginalTemplate_ReturnsNull(string path)
+        {
+            Assert.IsNull(new JsonSourceLocationResolver(templateContext).ResolveOriginalToken(path));
         }
 
         [DataTestMethod]
@@ -535,6 +562,11 @@ namespace Microsoft.Azure.Templates.Analyzer.Utilities.UnitTests
             var expectedLineNumber = (tokenInOriginalTemplate as IJsonLineInfo).LineNumber;
 
             Assert.AreEqual(expectedLineNumber, resolvedLineNumber);
+
+            // The original token is resolved from the same location, through the nested templates
+            Assert.AreSame(
+                tokenInOriginalTemplate,
+                new JsonSourceLocationResolver(currentTemplateContext).ResolveOriginalToken(pathInTheExpandedTemplate, InsensitivePathNotFoundBehavior.LastValid));
         }
     }
 }

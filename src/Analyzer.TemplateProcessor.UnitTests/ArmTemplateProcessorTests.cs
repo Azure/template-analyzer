@@ -1166,6 +1166,31 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor.UnitTests
 
         }
 
+        [TestMethod]
+        [DataRow(null, true, DisplayName = "Placeholder object lacks the name property")]
+        [DataRow("""{ "parameters": {} }""", true, DisplayName = "Required parameter missing from file")]
+        [DataRow("""{ "parameters": { "settings": { "value": { "name": "widget" } } } }""", false, DisplayName = "Object supplied")]
+        public void ProcessTemplate_ResourceNameUsesObjectParameter_IdentifiesPartialProcessing(string parameters, bool partial)
+        {
+            const string template = """
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": { "settings": { "type": "object" } },
+                  "resources": [
+                    {
+                      "type": "Contoso.ScannerTests/widgets", "apiVersion": "2021-04-01", "name": "[parameters('settings').name]", "location": "eastus"
+                    }
+                  ]
+                }
+                """;
+            var armTemplateProcessor = new ArmTemplateProcessor(template);
+
+            armTemplateProcessor.ProcessTemplate(parameters);
+
+            Assert.AreEqual(partial, armTemplateProcessor.IsPartiallyProcessed);
+        }
+
         private string GenerateTemplateWithOutputs(string outputValue)
         {
             return string.Format(@"{{
