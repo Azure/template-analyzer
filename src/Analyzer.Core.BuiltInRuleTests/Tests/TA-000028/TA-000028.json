@@ -8,6 +8,7 @@
       },
       {
         "LineNumber": 24,
+        "ValueOrigin": "UnresolvedExpression",
         "Description": "storageEndpoint is not an empty string"
       },
       {
@@ -24,6 +25,7 @@
       },
       {
         "LineNumber": 44,
+        "ValueOrigin": "UnresolvedExpression",
         "Description": "storageEndpoint is not an empty string, in auditingSettings resource defined with full resource type and name"
       },
       {
@@ -95,34 +97,42 @@
     "ReportedFailures": [
       {
         "LineNumber": 14,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "isAzureMonitorTargetEnabled set to false"
       },
       {
         "LineNumber": 15,
+        "ValueOrigin": "UnresolvedExpression",
         "Description": "storageEndpoint is not an empty string"
       },
       {
         "LineNumber": 16,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "retentionDays is not set to 0 (and also not >= 90)"
       },
       {
         "LineNumber": 16,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "retentionDays is not >= 90 (and also not 0)"
       },
       {
         "LineNumber": 31,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "isAzureMonitorTargetEnabled set to false, in auditingSettings resource defined with full resource type and name"
       },
       {
         "LineNumber": 32,
+        "ValueOrigin": "UnresolvedExpression",
         "Description": "storageEndpoint is not an empty string, in auditingSettings resource defined with full resource type and name"
       },
       {
         "LineNumber": 33,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "retentionDays is not set to 0 (and also not >= 90), in auditingSettings child resource defined with full resource type and name"
       },
       {
         "LineNumber": 33,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "retentionDays is not >= 90 (and also not 0), in auditingSettings child resource defined with full resource type and name"
       }
     ]

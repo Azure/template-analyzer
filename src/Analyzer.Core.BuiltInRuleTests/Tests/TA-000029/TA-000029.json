@@ -147,6 +147,28 @@
     ]
   },
   {
+    "Template": "MixedProtocols.json",
+    "ReportedFailures": [
+      {
+        "LineNumber": 13,
+        "Description": "The protocols array is not empty"
+      },
+      {
+        "LineNumber": 13,
+        "Description": "The protocols property is present"
+      },
+      {
+        "LineNumber": 14,
+        "Description": "The literal HTTP entry violates the HTTPS-only requirement"
+      },
+      {
+        "LineNumber": 15,
+        "ValueOrigin": "UnresolvedExpression",
+        "Description": "Only the second protocol depends on the missing input"
+      }
+    ]
+  },
+  {
     "Template": "APIMService.bicep",
     "ReportedFailures": [
       {

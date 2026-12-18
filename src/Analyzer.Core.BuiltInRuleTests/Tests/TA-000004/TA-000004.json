@@ -24,5 +24,35 @@
         "Description": "HTTPS property set to false"
       }
     ]
+  },
+  {
+    "Template": "ComputedProperty.bicep",
+    "ReportedFailures": [
+      {
+        "LineNumber": 11,
+        "ValueOrigin": "UnresolvedExpression",
+        "Description": "The computed key could be httpsOnly instead of clientCertEnabled"
+      }
+    ]
+  },
+  {
+    "Template": "SecureMembers.bicep",
+    "ReportedFailures": [
+      {
+        "LineNumber": 17,
+        "ValueOrigin": "UnresolvedExpression",
+        "Description": "The property is secure"
+      },
+      {
+        "LineNumber": 24,
+        "ValueOrigin": "UnresolvedExpression",
+        "Description": "The property uses a secure type alias"
+      },
+      {
+        "LineNumber": 31,
+        "ValueOrigin": "UnresolvedExpression",
+        "Description": "The ordinary property has no supplied value"
+      }
+    ]
   }
 ]

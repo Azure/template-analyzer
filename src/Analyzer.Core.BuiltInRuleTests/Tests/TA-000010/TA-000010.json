@@ -11,5 +11,18 @@
         "Description": "HTTPS property set to false"
       }
     ]
+  },
+  {
+    "Template": "AppServices.bicep",
+    "ReportedFailures": [
+      {
+        "LineNumber": 42,
+        "Description": "HTTPS property not defined"
+      },
+      {
+        "LineNumber": 53,
+        "Description": "HTTPS property set to false"
+      }
+    ]
   }
 ]

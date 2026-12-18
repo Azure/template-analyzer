@@ -11,5 +11,18 @@
         "Description": "Multiple identity types should be separated by a comma, followed by a space."
       }
     ]
+  },
+  {
+    "Template": "AppServiceFunctionApps.bicep",
+    "ReportedFailures": [
+      {
+        "LineNumber": 8,
+        "Description": "Function app is missing an identity declaration."
+      },
+      {
+        "LineNumber": 68,
+        "Description": "Multiple identity types should be separated by a comma, followed by a space."
+      }
+    ]
   }
 ]

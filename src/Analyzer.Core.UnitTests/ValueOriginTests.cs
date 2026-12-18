@@ -93,6 +93,20 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.UnitTests
                 }
               },
               {
+                "id": "TEST-WILDCARD-WHERE", "name": "EnabledItemAllowsFallback", "severity": 2,
+                "shortDescription": "An enabled item allows the fallback.", "fullDescription": "Rule for the tests.",
+                "evaluation": {
+                  "resourceType": "Contoso.ScannerTests/guardedWildcards",
+                  "anyOf": [
+                    {
+                      "where": { "path": "properties.items[*].enabled", "equals": true },
+                      "allOf": [ { "path": "properties.fallback", "equals": true } ]
+                    },
+                    { "path": "properties.other", "exists": true }
+                  ]
+                }
+              },
+              {
                 "id": "TEST-NESTEDWHERE", "name": "ModeMustBeSecureOrTheConditionalValuesBeSet", "severity": 2,
                 "shortDescription": "The mode must be secure, or a must be true for the special kind and b must be false.", "fullDescription": "Rule for the tests.",
                 "evaluation": {
@@ -547,6 +561,41 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.UnitTests
                     "TEST-NESTEDWHERE:resources[1].properties.a" + Literal,
                 },
                 GetFailedResultsByPath("ResolvedAlternativeConditions.json", parameters, ruleId: "TEST-NESTEDWHERE"));
+        }
+
+        [TestMethod]
+        [DataRow("wildcards", null, ValueOrigin.UnresolvedExpression, DisplayName = "Wildcard over a placeholder array")]
+        [DataRow("wildcards", "[]", ValueOrigin.ResolvedExpression, DisplayName = "Wildcard over a known empty array")]
+        [DataRow("wildcards", """[{"enabled":true}]""", null, DisplayName = "An enabled item satisfies the alternative")]
+        [DataRow("guardedWildcards", null, ValueOrigin.UnresolvedExpression, DisplayName = "Wildcard in where over a placeholder array")]
+        [DataRow("guardedWildcards", "[]", ValueOrigin.ResolvedExpression, DisplayName = "Wildcard in where over a known empty array")]
+        [DataRow("guardedWildcards", """[{"enabled":true}]""", null, DisplayName = "An enabled item makes the passing alternative applicable")]
+        public void AnalyzeTemplate_WildcardInAnAlternative_UsesTheCollectionOrigin(string resourceType, string items, ValueOrigin? expectedFailure)
+        {
+            var template = $$"""
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": { "items": { "type": "array" } },
+                  "resources": [{
+                    "type": "Contoso.ScannerTests/{{resourceType}}", "apiVersion": "2021-04-01", "name": "wildcard",
+                    "properties": { "items": "[parameters('items')]", "fallback": true }
+                  }]
+                }
+                """;
+
+            var parameters = items == null ? null : $$"""{ "parameters": { "items": { "value": {{items}} } } }""";
+            var evaluation = analyzer.AnalyzeTemplate(template, "wildcards.json", parameters).Single(e => e.HasResults);
+            if (expectedFailure == null)
+            {
+                Assert.IsTrue(evaluation.Passed);
+                return;
+            }
+
+            Assert.IsFalse(evaluation.Passed);
+            var failure = evaluation.GetFailedResults().Single();
+            Assert.AreEqual("resources[0].properties.other", failure.JsonPath);
+            Assert.AreEqual(expectedFailure.Value, failure.ValueOrigin);
         }
 
         [TestMethod]

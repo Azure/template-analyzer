@@ -28,5 +28,18 @@
         "Description": "siteConfig.ftpsState set to an undesired value"
       }
     ]
+  },
+  {
+    "Template": "test.json",
+    "ReportedFailures": [
+      {
+        "LineNumber": 35,
+        "Description": "The API app does not specify an FTPS state"
+      },
+      {
+        "LineNumber": 45,
+        "Description": "siteConfig.ftpsState set to an undesired value"
+      }
+    ]
   }
 ]

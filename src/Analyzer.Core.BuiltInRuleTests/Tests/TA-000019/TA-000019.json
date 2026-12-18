@@ -15,5 +15,22 @@
         "Description": "App resources missing the kind property should be treated as a web app, and any missing identities should be flagged."
       }
     ]
+  },
+  {
+    "Template": "AppServiceWebApps.bicep",
+    "ReportedFailures": [
+      {
+        "LineNumber": 8,
+        "Description": "Web app is missing an identity declaration."
+      },
+      {
+        "LineNumber": 68,
+        "Description": "Multiple identity types should be separated by a comma, followed by a space."
+      },
+      {
+        "LineNumber": 94,
+        "Description": "An app with no kind is treated as a web app and is missing an identity."
+      }
+    ]
   }
 ]
