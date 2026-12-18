@@ -54,13 +54,18 @@ foreach (var evaluation in analyzer.AnalyzeTemplate(template, path, parameters))
 
 `SourceLocation` still points to the original ARM or Bicep source. For lower-level analysis, `ValueOriginAnalyzer.GetValueOrigin`
 accepts a token in the original template, a path in the processed template, or a `Result` with its associated paths.
+These lookups consider whole values. Use `Result.ValueOrigin` for filtering because the rule engine also knows which operators ran.
 
 ### Rules that depend on other values
 
 Template Analyzer uses the rule's evaluation tree to determine which inputs matter:
 
+* `exists` checks whether a path is present, not what it contains. For example, a backend's declared `url` can contain an unknown name without hiding missing authentication.
+  Likewise, comparing an explicit array to `[]` doesn't require knowing its elements. In `["http", "[parameters('protocol')]"]`, the literal `http` still violates an HTTPS-only rule.
 * A resource type or `where` condition can determine whether a rule applies. A placeholder can also **exclude** an alternative that would pass with real inputs.
   A skipped branch contributes its condition when relevant, but never creates a finding.
+* If a wildcard such as `items[*].enabled` finds no matches, the collection can still determine whether an alternative applies, including inside `where`.
+  An empty array supplied by the caller rules out a match; an array of placeholders does not.
 * An `allOf` fails if **one** applicable child fails. A known failure is enough, even if another child depends on a placeholder.
   The result for that other child is still unresolved.
 * An `anyOf` fails only if **every** alternative fails or is known not to apply. The same logic applies recursively to nested groups.
@@ -80,7 +85,8 @@ The analyzer enumerates sibling paths on demand rather than copying them for eve
 Template Analyzer doesn't evaluate expressions again to find the origin. It follows the parameters and variables that an expression uses.
 
 * Every parameter must have a known default or a supplied value. `allowedValues` alone doesn't make a parameter known, even when the analyzer uses the first allowed value as a placeholder.
-* Secure parameters (`securestring`, `secureObject` and secure user-defined types) are never known, even if they have a default or supplied value.
+* Secure parameters (`securestring`, `secureObject`) and secure members of typed objects or arrays are never known, even with a default or supplied value.
+  The analyzer follows type aliases when selecting a member. An ordinary sibling can still be known. Reading a whole object that contains a secure member, or selecting a member whose security can't be determined, is unresolved.
 * A reference to a secret (for example, from Azure Key Vault) or an external input doesn't supply a known value and takes precedence over a default.
 * Variables are known if the expressions in them are known. A variable that depends on itself is not known.
   A variable is checked as a whole: an expression that uses a property of a variable depends on all of the values in the variable.
@@ -90,6 +96,7 @@ Template Analyzer doesn't evaluate expressions again to find the origin. It foll
 * An expression that Template Analyzer could not evaluate when processing the template is not resolved.
 * Items and properties below a value that comes from an expression (for example, `allowedOrigins[0]` when `allowedOrigins` is `"[parameters('origins')]"`) have the origin of the expression.
 * A property that the template doesn't define is a `Literal` after [full processing](#when-the-template-cant-be-fully-processed).
+  If a computed key on the containing object is unresolved, it could have supplied the missing property, so the absence is `UnresolvedExpression`.
   A value in the processed template that can't be traced to the original (for example, a resource created by a loop in a template with symbolic names) is `UnresolvedExpression`.
 * Properties created by `copy` have the origin of the copy definition (its name, count and input). Loops that use `copyIndex` are `UnresolvedExpression`.
 * Values that Bicep loads from files at compile time (for example, with `loadJsonContent`) are literals of the compiled template.

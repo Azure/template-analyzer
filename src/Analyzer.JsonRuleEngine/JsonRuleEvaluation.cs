@@ -72,6 +72,9 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine
         /// <summary>The failed condition of a skipped scope, never a reportable failure.</summary>
         internal IEnumerable<JsonRuleEvaluation> SkippedWhere { get; init; }
 
+        /// <summary>The collection on which a wildcard found no matching paths.</summary>
+        internal string UnmatchedCollectionPath { get; init; }
+
         /// <summary>Children that did not apply but could apply with different inputs.</summary>
         internal List<JsonRuleEvaluation> Skipped { get; init; }
 

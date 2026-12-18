@@ -31,6 +31,23 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.UnitTests
             """;
 
         [TestMethod]
+        public void AnalyzeTemplate_DeclaredContainerAndKey_OnlyTheValueDependsOnThePlaceholder()
+        {
+            const string alternatives = """
+                { "allOf": [
+                  { "path": "properties", "hasValue": false },
+                  { "path": "properties.flag", "exists": false },
+                  { "path": "properties.flag", "equals": false }
+                ] }
+                """;
+
+            var results = Analyze(alternatives);
+            CollectionAssert.AreEqual(
+                new[] { ValueOrigin.Literal, ValueOrigin.Literal, ValueOrigin.UnresolvedExpression },
+                results.Select(result => result.ValueOrigin).ToArray());
+        }
+
+        [TestMethod]
         public void AnalyzeTemplate_WhereSkipsAPotentiallyPassingAlternative_RequiresAKnownCondition()
         {
             const string alternatives = """

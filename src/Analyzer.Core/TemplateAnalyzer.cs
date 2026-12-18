@@ -275,18 +275,27 @@ namespace Microsoft.Azure.Templates.Analyzer.Core
         /// </summary>
         private IEnumerable<IEvaluation> AnalyzeJsonRules(TemplateContext templateContext, JObject suppliedParameters)
         {
-            var originsByPath = new Dictionary<string, ValueOrigin>(StringComparer.Ordinal);
+            var source = new JsonSourceLocationResolver(templateContext);
+            var originsByPath = new Dictionary<(string Path, RuleInput Input), ValueOrigin>();
 
-            ValueOrigin GetOrigin(string path)
+            ValueOrigin GetOrigin(string path, RuleInput input)
             {
-                if (originsByPath.TryGetValue(path, out var origin))
+                if (originsByPath.TryGetValue((path, input), out var origin))
                 {
                     return origin;
                 }
 
                 try
                 {
-                    origin = ValueOriginAnalyzer.GetValueOrigin(templateContext, path, suppliedParameters);
+                    // A declared key or container has a fixed structure even when its contents depend on placeholders.
+                    // If the path itself came from an expression, follow that expression instead.
+                    origin = input switch
+                    {
+                        RuleInput.Presence when source.ResolveOriginalToken(path) != null &&
+                            templateContext.ExpandedTemplate.InsensitiveToken(path) != null => ValueOrigin.Literal,
+                        RuleInput.ContainerShape when source.ResolveOriginalToken(path) is JContainer => ValueOrigin.Literal,
+                        _ => ValueOriginAnalyzer.GetValueOrigin(templateContext, path, suppliedParameters)
+                    };
                 }
                 catch (Exception e) when (e is ArgumentException or InvalidOperationException or JsonException)
                 {
@@ -294,7 +303,7 @@ namespace Microsoft.Azure.Templates.Analyzer.Core
                     origin = ValueOrigin.NotDetermined;
                 }
 
-                return originsByPath[path] = origin;
+                return originsByPath[(path, input)] = origin;
             }
 
             foreach (var evaluation in this.jsonRuleEngine.AnalyzeTemplate(templateContext, GetOrigin))

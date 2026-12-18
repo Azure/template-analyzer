@@ -349,6 +349,59 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.UnitTests
         }
 
         [TestMethod]
+        [DataRow("[bool(parameters('items')[0].ordinary)]", ValueOrigin.ResolvedExpression, DisplayName = "Known sibling in a typed array")]
+        [DataRow("[equals(parameters('items')[0].ordinary, parameters('items')[0].secret)]", ValueOrigin.UnresolvedExpression, DisplayName = "A known read cannot mask a later secure read")]
+        [DataRow("[bool(parameters('items')[0][parameters('member')])]", ValueOrigin.UnresolvedExpression, DisplayName = "Computed member selection")]
+        [DataRow("[contains(string(parameters('items')), 'true')]", ValueOrigin.UnresolvedExpression, DisplayName = "Reading the whole array includes secure values")]
+        public void AnalyzeTemplate_TypedArrayDefault_FollowsMemberTypes(string expression, ValueOrigin expected)
+        {
+            var template = $$"""
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "languageVersion": "2.0",
+                  "contentVersion": "1.0.0.0",
+                  "definitions": {
+                    "Settings": { "type": "object", "properties": {
+                      "ordinary": { "type": "string" }, "secret": { "type": "securestring" }
+                    } }
+                  },
+                  "parameters": {
+                    "member": { "type": "string", "defaultValue": "secret" },
+                    "items": { "type": "array", "items": { "$ref": "#/definitions/Settings" },
+                      "defaultValue": [ { "ordinary": "true", "secret": "true" } ] }
+                  },
+                  "resources": {
+                    "widget": {
+                      "type": "Contoso.ScannerTests/widgets", "apiVersion": "2021-04-01", "name": "widget", "location": "eastus",
+                      "properties": { "enabled": "{{expression}}" }
+                    }
+                  }
+                }
+                """;
+
+            var failure = analyzer.AnalyzeTemplate(template, "typed.json").Single(e => e.RuleId == "TEST-ENABLED" && !e.Passed);
+            Assert.AreEqual(expected, failure.GetFailedResults().Single().ValueOrigin);
+        }
+
+        [TestMethod]
+        public void AnalyzeTemplate_ComputedNameFailedToEvaluate_CannotEstablishAbsence()
+        {
+            const string template = """
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "resources": [{
+                    "type": "Contoso.ScannerTests/widgets", "apiVersion": "2021-04-01", "name": "missingSetting",
+                    "properties": { "[string(div(1, 0))]": true }
+                  }]
+                }
+                """;
+
+            var failure = analyzer.AnalyzeTemplate(template, "computed.json").Single(e => e.RuleId == "TEST-MISSING" && !e.Passed);
+            Assert.AreEqual(ValueOrigin.UnresolvedExpression, failure.GetFailedResults().Single().ValueOrigin);
+        }
+
+        [TestMethod]
         public void AnalyzeTemplate_ParameterWithReferenceToSecret_DoesNotResolveTheExpressionsThatUseIt()
         {
             // The reference is replaced with a placeholder, which fails to be evaluated as the type of the parameter.
@@ -596,6 +649,7 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.UnitTests
             var failure = evaluation.GetFailedResults().Single();
             Assert.AreEqual("resources[0].properties.other", failure.JsonPath);
             Assert.AreEqual(expectedFailure.Value, failure.ValueOrigin);
+            CollectionAssert.Contains(failure.ConditionJsonPaths.ToArray(), "resources[0].properties.items");
         }
 
         [TestMethod]

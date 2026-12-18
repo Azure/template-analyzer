@@ -40,24 +40,29 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.BuiltInRuleTests
         }
 
         [TestMethod]
-        [DataRow(null, DisplayName = "The second protocol is a placeholder")]
-        [DataRow("""{ "parameters": { "protocol": { "value": "https" } } }""", DisplayName = "The second protocol is HTTPS")]
-        public void AnalyzeTemplate_MixedProtocols_LiteralHttpProvesTheRuleFails(string parameters)
+        [DataRow(null, ValueOrigin.UnresolvedExpression, DisplayName = "The second protocol is a placeholder")]
+        [DataRow("http", ValueOrigin.ResolvedExpression, DisplayName = "The second protocol is HTTP")]
+        [DataRow("https", null, DisplayName = "The second protocol is HTTPS")]
+        public void AnalyzeTemplate_MixedProtocols_LiteralHttpProvesTheRuleFails(string protocol, ValueOrigin? secondFailure)
         {
+            var parameters = protocol == null ? null : $$"""{ "parameters": { "protocol": { "value": "{{protocol}}" } } }""";
             var evaluation = Analyze("TA-000029", "MixedProtocols.json", parameters).Single();
             Assert.IsFalse(evaluation.Passed);
-            var results = evaluation.GetFailedResults();
-
-            const string protocols = "resources[0].properties.protocols";
-            if (parameters == null)
-            {
-                Assert.AreEqual(ValueOrigin.UnresolvedExpression, results.Single(r => r.JsonPath == protocols + "[1]").ValueOrigin);
-            }
 
             // The literal also rules out both the empty-array and missing-property alternatives.
-            CollectionAssert.AreEquivalent(
-                new[] { protocols + "[0]", protocols, protocols },
-                results.Where(IsSourceBacked).Select(r => r.JsonPath).ToArray());
+            const string protocols = "resources[0].properties.protocols";
+            var expected = new[]
+            {
+                (protocols + "[0]", ValueOrigin.Literal),
+                (protocols, ValueOrigin.Literal),
+                (protocols, ValueOrigin.Literal)
+            }.ToList();
+            if (secondFailure.HasValue)
+            {
+                expected.Add((protocols + "[1]", secondFailure.Value));
+            }
+
+            CollectionAssert.AreEquivalent(expected, evaluation.GetFailedResults().Select(r => (r.JsonPath, r.ValueOrigin)).ToArray());
         }
 
         [TestMethod]

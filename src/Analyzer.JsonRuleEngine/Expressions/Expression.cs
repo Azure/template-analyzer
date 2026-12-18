@@ -90,8 +90,10 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine.Expressions
                     new[] { initialScope }.AsEnumerable() :
                     initialScope?.Resolve(Path);
 
+                bool matched = false;
                 foreach (var propertyToEvaluate in expandedScopes)
                 {
+                    matched = true;
                     var where = Where?.Evaluate(propertyToEvaluate, jsonLineNumberResolver: null);
                     if (where != null && !where.Any(w => w.Passed && w.HasResults))
                     {
@@ -113,6 +115,14 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine.Expressions
 
                         evaluations.Add(evaluation);
                     }
+                }
+
+                if (!matched && Path?.Contains('*') == true)
+                {
+                    // A different collection could produce a match. Retain the scope before the first [*] or .*.
+                    string prefix = Path[..Path.IndexOf('*')].TrimEnd('[', '.');
+                    var collection = prefix.Length == 0 ? initialScope : initialScope.Resolve(prefix).Single();
+                    evaluations.Add(new JsonRuleEvaluation(this, passed: false, evaluations: []) { UnmatchedCollectionPath = collection.Path });
                 }
             }
 

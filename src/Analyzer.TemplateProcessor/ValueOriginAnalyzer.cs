@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Azure.Deployments.Core.Entities;
 using Azure.Deployments.Core.Exceptions;
 using Azure.Deployments.Expression.Engines;
 using Azure.Deployments.Expression.Expressions;
@@ -67,11 +68,7 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
 
             var template = value.Root as JObject;
 
-            // Nested deployments have their own scope for parameters and variables.
-            // Do not borrow the definitions of the parent template for them.
-            bool isInNestedTemplate = value.AncestorsAndSelf().OfType<JObject>().Any(ancestor => !ReferenceEquals(ancestor, template) && IsTemplate(ancestor));
-
-            return GetOrigin(value, new Scope(template, suppliedParameters), isInNestedTemplate, depth: 0);
+            return GetOrigin(value, new Scope(template, suppliedParameters), IsInNestedTemplate(value, template), depth: 0);
         }
 
         /// <summary>
@@ -87,7 +84,7 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
         /// For a value that is in the original template, or that comes from an expression of it (for example, a property of an object that is the value of a variable,
         /// or an item of an array that is the value of a parameter), the origin determined by <see cref="GetValueOrigin(JToken, JObject)"/>.
         /// <see cref="ValueOrigin.Literal"/> for a property that is not defined in the original template, since the template says nothing about it,
-        /// unless the processing of the template stopped because of an error (see <see cref="TemplateContext.IsPartiallyProcessed"/>).
+        /// unless a computed name could supply it or processing stopped because of an error (see <see cref="TemplateContext.IsPartiallyProcessed"/>).
         /// <see cref="ValueOrigin.UnresolvedExpression"/> for a value that can't be traced to the original template, or that comes
         /// from an expression that could not be evaluated when processing the template.
         /// </returns>
@@ -162,6 +159,9 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
         /// or <see cref="ValueOrigin.NotDetermined"/> if the result has no <see cref="Result.JsonPath"/>.
         /// </returns>
         /// <remarks>
+        /// Path diagnostics alone don't distinguish an operator that tests existence or array length from one that uses the value.
+        /// Prefer <see cref="Result.ValueOrigin"/> when filtering results from the analyzer.
+        /// <para/>
         /// A rule that is evaluated only for some resources (by their type or a condition on their properties)
         /// does not apply to a resource when the values it checks come from placeholders, even if the value that fails is a literal.
         /// In the same way, a rule that fails only if all of its alternatives fail does not fail if an alternative
@@ -286,8 +286,8 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
             }
 
             // Something that is not in the original template created the property if the processed template has it
-            bool isInProcessedTemplate = templateContext.ExpandedTemplate
-                .InsensitiveToken(pathInExpandedTemplate[..(missingPart.Index + missingPart.Length)]) != null;
+            string missingPath = pathInExpandedTemplate[..(missingPart.Index + missingPart.Length)];
+            bool isInProcessedTemplate = templateContext.ExpandedTemplate.InsensitiveToken(missingPath) != null;
 
             // A copy of properties creates the properties that are not in the object, with the values of the definition of the copy that has its name.
             if (container.GetValue("copy", StringComparison.OrdinalIgnoreCase) is JArray copies)
@@ -308,11 +308,25 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
                 }
             }
 
-            // The template does not define the property, and nothing else could have: unless the processing of the template stopped
-            // because of an error, which leaves the copies and child resources that could define it as they were in the original.
-            return isInProcessedTemplate || IsPartiallyProcessed(templateContext)
-                ? ValueOrigin.UnresolvedExpression
-                : ValueOrigin.Literal;
+            if (isInProcessedTemplate || IsPartiallyProcessed(templateContext))
+            {
+                return ValueOrigin.UnresolvedExpression;
+            }
+
+            // A placeholder may have selected a different key. Check the names, not the values of unrelated properties.
+            var computedNames = container.Properties().Select(p => p.Name).Where(IsExpression).ToArray();
+            if (computedNames.Length == 0)
+            {
+                return ValueOrigin.Literal;
+            }
+
+            var scope = new Scope(container.Root as JObject, suppliedParameters);
+            var processed = templateContext.ExpandedTemplate.InsensitiveToken(missingPath, InsensitivePathNotFoundBehavior.LastValid);
+            return IsInNestedTemplate(container, scope.Template) ||
+                computedNames.Any(key => !HasKnownInputs(key, scope, depth: 0)) ||
+                processed is not JObject expanded || expanded.Properties().Any(p => IsExpression(p.Name))
+                    ? ValueOrigin.UnresolvedExpression
+                    : ValueOrigin.Literal;
         }
 
         /// <summary>
@@ -349,6 +363,10 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
         /// </summary>
         private static bool IsTemplate(JObject value) =>
             value.Property("$schema", StringComparison.OrdinalIgnoreCase) != null;
+
+        // Nested deployments have their own inputs; never borrow the definitions of the parent template.
+        private static bool IsInNestedTemplate(JToken value, JObject template) =>
+            value.AncestorsAndSelf().OfType<JObject>().Any(ancestor => !ReferenceEquals(ancestor, template) && IsTemplate(ancestor));
 
         /// <summary>
         /// Checks if a token is a string that is a language expression.
@@ -465,12 +483,12 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
 
             if (function.Function.Equals("parameters", StringComparison.OrdinalIgnoreCase))
             {
-                return IsKnownReference("parameters", function, scope, depth, IsKnownParameter);
+                return IsKnownReference("parameters", function, scope, depth);
             }
 
             if (function.Function.Equals("variables", StringComparison.OrdinalIgnoreCase))
             {
-                return IsKnownReference("variables", function, scope, depth, IsKnownVariable);
+                return IsKnownReference("variables", function, scope, depth);
             }
 
             return IsDeterministic(function.Function) &&
@@ -492,21 +510,44 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
         /// Checks if the parameter or variable referenced by a call to <c>parameters()</c> or <c>variables()</c> is known.
         /// The result is remembered, and a reference that depends on itself is not known.
         /// </summary>
-        private static bool IsKnownReference(
-            string section,
-            FunctionExpression function,
-            Scope scope,
-            int depth,
-            Func<string, Scope, int, bool> isKnown)
+        private static bool IsKnownReference(string section, FunctionExpression function, Scope scope, int depth)
         {
-            if (scope.Template == null ||
+            if (scope.Template?.GetValue(section, StringComparison.OrdinalIgnoreCase) is not JObject definitions ||
                 function.Parameters?.Length != 1 ||
-                function.Parameters[0] is not JTokenExpression { Value.Type: JTokenType.String } name)
+                function.Parameters[0] is not JTokenExpression { Value.Type: JTokenType.String } reference)
             {
                 return false;
             }
 
-            string key = section + ":" + name.Value;
+            string name = reference.Value.ToString();
+            var value = definitions.GetValue(name, StringComparison.OrdinalIgnoreCase);
+            if (section == "parameters")
+            {
+                // Check the selected member before consulting the cache shared by all reads of this parameter.
+                if (value is not JObject definition || IsSecure(definition, scope, function.Properties, depth + 1))
+                {
+                    return false;
+                }
+
+                var supplied = scope.SuppliedParameters?.GetValue(name, StringComparison.OrdinalIgnoreCase);
+                if (supplied != null)
+                {
+                    // Supplied text is literal. References to secrets and external inputs have no value.
+                    return supplied is JObject assignment &&
+                        assignment.Property("value") != null &&
+                        assignment.Property("reference") == null &&
+                        assignment.Property("expression") == null;
+                }
+
+                value = definition.GetValue("defaultValue", StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (value == null)
+            {
+                return false;
+            }
+
+            string key = section + ":" + name;
             if (scope.KnownReferences.TryGetValue(key, out bool known))
             {
                 return known;
@@ -519,7 +560,7 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
 
             try
             {
-                known = isKnown(name.Value.ToString(), scope, depth + 1);
+                known = GetOrigin(value, scope, isInNestedTemplate: false, depth + 2) != ValueOrigin.UnresolvedExpression;
             }
             finally
             {
@@ -530,64 +571,70 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
             return known;
         }
 
-        private static bool IsKnownParameter(string name, Scope scope, int depth)
-        {
-            var definitions = scope.Template.GetValue("parameters", StringComparison.OrdinalIgnoreCase) as JObject;
-            if (definitions?.GetValue(name, StringComparison.OrdinalIgnoreCase) is not JObject definition ||
-                IsSecure(definition, scope.Template, depth))
-            {
-                return false;
-            }
-
-            var supplied = scope.SuppliedParameters?.GetValue(name, StringComparison.OrdinalIgnoreCase);
-            if (supplied != null)
-            {
-                // The value is a literal even if it resembles an expression. References to secrets and external inputs have no value.
-                return supplied is JObject assignment &&
-                    assignment.Property("value") != null &&
-                    assignment.Property("reference") == null &&
-                    assignment.Property("expression") == null;
-            }
-
-            // A parameter without a default or supplied value is given a placeholder when processing the template.
-            var defaultValue = definition.GetValue("defaultValue", StringComparison.OrdinalIgnoreCase);
-            return defaultValue != null && GetOrigin(defaultValue, scope, isInNestedTemplate: false, depth + 1) != ValueOrigin.UnresolvedExpression;
-        }
-
-        private static bool IsKnownVariable(string name, Scope scope, int depth)
-        {
-            var definitions = scope.Template.GetValue("variables", StringComparison.OrdinalIgnoreCase) as JObject;
-            var value = definitions?.GetValue(name, StringComparison.OrdinalIgnoreCase);
-            return value != null && GetOrigin(value, scope, isInNestedTemplate: false, depth + 1) != ValueOrigin.UnresolvedExpression;
-        }
-
         /// <summary>
-        /// Checks if the definition of a parameter is of a secure type, following the references to user-defined types.
-        /// A type that can't be resolved is considered secure, to avoid using values that could be secrets.
+        /// Follows the selected parameter type through local aliases. An unknown type or selector may expose a secure value.
         /// </summary>
-        private static bool IsSecure(JObject definition, JObject template, int depth)
+        private static bool IsSecure(JObject definition, Scope scope, ReadOnlySpan<LanguageExpression> members, int depth)
         {
-            if (depth >= MaximumDepth)
+            if (definition == null || depth >= MaximumDepth)
             {
                 return true;
             }
 
-            var type = definition.GetValue("type", StringComparison.OrdinalIgnoreCase)?.ToString();
-            if (type != null)
+            var typeName = definition.GetValue("type", StringComparison.OrdinalIgnoreCase)?.ToString();
+            var reference = definition.GetValue("$ref", StringComparison.OrdinalIgnoreCase)?.ToString();
+            if (reference != null)
             {
-                return type.StartsWith("secure", StringComparison.OrdinalIgnoreCase);
+                var definitions = scope.Template.GetValue("definitions", StringComparison.OrdinalIgnoreCase) as JObject;
+                return typeName != null || !reference.StartsWith(DefinitionsReferencePrefix, StringComparison.Ordinal) ||
+                    definitions?.GetValue(reference[DefinitionsReferencePrefix.Length..], StringComparison.OrdinalIgnoreCase) is not JObject referencedType ||
+                    IsSecure(referencedType, scope, members, depth + 1);
             }
 
-            var reference = definition.GetValue("$ref", StringComparison.OrdinalIgnoreCase)?.ToString();
-            if (reference == null)
+            if (!Enum.TryParse<TemplateParameterType>(typeName, ignoreCase: true, out var type) ||
+                definition.GetValue("discriminator", StringComparison.OrdinalIgnoreCase) != null)
+            {
+                return true;
+            }
+
+            if (type is not (TemplateParameterType.Object or TemplateParameterType.Array))
+            {
+                return !members.IsEmpty || type is not (TemplateParameterType.String or TemplateParameterType.Int or TemplateParameterType.Bool);
+            }
+
+            var properties = definition.GetValue("properties", StringComparison.OrdinalIgnoreCase) as JObject;
+            var prefixItems = definition.GetValue("prefixItems", StringComparison.OrdinalIgnoreCase) as JArray;
+            var additional = definition.GetValue(
+                type == TemplateParameterType.Object ? "additionalProperties" : "items", StringComparison.OrdinalIgnoreCase) as JObject;
+            if (!members.IsEmpty)
+            {
+                var member = members[0] switch
+                {
+                    JTokenExpression { Value.Type: JTokenType.String } key when type == TemplateParameterType.Object =>
+                        properties?.GetValue(key.Value.ToString(), StringComparison.OrdinalIgnoreCase) ?? additional,
+                    JTokenExpression { Value.Type: JTokenType.Integer } index when type == TemplateParameterType.Array &&
+                        int.TryParse(index.Value.ToString(), out int i) && i >= 0 =>
+                        prefixItems != null && i < prefixItems.Count ? prefixItems[i] : additional,
+                    _ => null
+                };
+                return IsSecure(member as JObject, scope, members[1..], depth + 1);
+            }
+
+            // Reading the whole object or array can expose any member. Shared type definitions need only one traversal.
+            if (scope.NonSecureTypes.Contains(definition))
             {
                 return false;
             }
 
-            var definitions = template.GetValue("definitions", StringComparison.OrdinalIgnoreCase) as JObject;
-            return !reference.StartsWith(DefinitionsReferencePrefix, StringComparison.Ordinal) ||
-                definitions?.GetValue(reference[DefinitionsReferencePrefix.Length..], StringComparison.OrdinalIgnoreCase) is not JObject referencedType ||
-                IsSecure(referencedType, template, depth + 1);
+            var children = properties?.PropertyValues() ?? prefixItems?.Children();
+            if (children?.Any(child => IsSecure(child as JObject, scope, [], depth + 1)) == true ||
+                (additional != null && IsSecure(additional, scope, [], depth + 1)))
+            {
+                return true;
+            }
+
+            scope.NonSecureTypes.Add(definition);
+            return false;
         }
 
         /// <summary>
@@ -616,6 +663,9 @@ namespace Microsoft.Azure.Templates.Analyzer.TemplateProcessor
             /// This avoids analyzing the same definition many times when it is used by many others.
             /// </summary>
             public Dictionary<string, bool> KnownReferences { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+            /// <summary>Compound parameter types already checked in their entirety.</summary>
+            public HashSet<JObject> NonSecureTypes { get; } = [];
 
             /// <summary>
             /// Gets the parameters and variables being analyzed, used to detect definitions that depend on themselves.

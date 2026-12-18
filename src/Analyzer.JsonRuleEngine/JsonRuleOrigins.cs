@@ -6,10 +6,20 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine.Expressions;
+using Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine.Operators;
 using Microsoft.Azure.Templates.Analyzer.Types;
+using Newtonsoft.Json.Linq;
 
 namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine
 {
+    /// <summary>What a rule needs to know about a path to establish the operator's result.</summary>
+    internal enum RuleInput
+    {
+        Value,
+        Presence,
+        ContainerShape
+    }
+
     /// <summary>
     /// Determines the inputs needed to establish each outcome, then applies the enclosing decisions to failed leaves.
     /// </summary>
@@ -29,22 +39,27 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine
         /// </summary>
         /// <param name="evaluation">The failed rule evaluation, including any skipped scopes.</param>
         /// <param name="getOrigin">Core's path lookup for this scenario, or null for path diagnostics alone.</param>
-        internal static void SetValueOrigins(JsonRuleEvaluation evaluation, Func<string, ValueOrigin> getOrigin)
+        internal static void SetValueOrigins(JsonRuleEvaluation evaluation, Func<string, RuleInput, ValueOrigin> getOrigin)
         {
             Resolve(evaluation, getOrigin);
             Apply(evaluation, ValueOrigin.Literal, [], []);
         }
 
-        private static Evidence Resolve(JsonRuleEvaluation evaluation, Func<string, ValueOrigin> getOrigin)
+        private static Evidence Resolve(JsonRuleEvaluation evaluation, Func<string, RuleInput, ValueOrigin> getOrigin)
         {
+            Evidence ForPath(string path, RuleInput input = RuleInput.Value) => new(
+                string.IsNullOrEmpty(path) || getOrigin == null ? ValueOrigin.NotDetermined : getOrigin(path, input), [], path);
+
+            if (evaluation.UnmatchedCollectionPath != null)
+            {
+                return ForPath(evaluation.UnmatchedCollectionPath);
+            }
+
             if (evaluation.SkippedWhere != null)
             {
                 // Every match must still be false for the scope to remain excluded.
                 return RequireAll(evaluation.SkippedWhere.Select(w => Resolve(w, getOrigin)).ToArray());
             }
-
-            Evidence ForPath(string path) => new(
-                string.IsNullOrEmpty(path) || getOrigin == null ? ValueOrigin.NotDetermined : getOrigin(path), [], path);
 
             var guards = new List<Evidence>();
             foreach (var (typePath, where) in evaluation.Conditions ?? [])
@@ -82,7 +97,13 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine
             Evidence body;
             if (evaluation.Result != null)
             {
-                body = ForPath(evaluation.Result.JsonPath);
+                var input = (evaluation.Expression as LeafExpression)?.Operator switch
+                {
+                    ExistsOperator => RuleInput.Presence,
+                    EqualsOperator { SpecifiedValue: JArray { Count: 0 } } or HasValueOperator => RuleInput.ContainerShape,
+                    _ => RuleInput.Value
+                };
+                body = ForPath(evaluation.Result.JsonPath, input);
             }
             else
             {

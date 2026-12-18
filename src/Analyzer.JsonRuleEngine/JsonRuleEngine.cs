@@ -101,7 +101,7 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine
         public IEnumerable<IEvaluation> AnalyzeTemplate(TemplateContext templateContext) => AnalyzeTemplate(templateContext, null);
 
         /// <summary>Evaluates JSON rules using Core's scenario-specific origin lookup for failed results.</summary>
-        internal IEnumerable<IEvaluation> AnalyzeTemplate(TemplateContext templateContext, Func<string, ValueOrigin> getOrigin)
+        internal IEnumerable<IEvaluation> AnalyzeTemplate(TemplateContext templateContext, Func<string, RuleInput, ValueOrigin> getOrigin)
         {
             foreach (RuleDefinition rule in RuleDefinitions)
             {
@@ -115,7 +115,7 @@ namespace Microsoft.Azure.Templates.Analyzer.RuleEngines.JsonEngine
 
                 foreach (var evaluation in evaluations)
                 {
-                    if (evaluation.SkippedWhere != null)
+                    if (evaluation.SkippedWhere != null || evaluation.UnmatchedCollectionPath != null)
                     {
                         continue;
                     }
