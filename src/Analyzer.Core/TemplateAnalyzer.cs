@@ -202,6 +202,7 @@ namespace Microsoft.Azure.Templates.Analyzer.Core
 
                     // Check whether scope is set to inner or outer
                     var scope = currentProcessedResource.InsensitiveToken("properties.expressionEvaluationOptions.scope")?.ToString();
+                    string nestedParameters = null;
 
                     if (scope == null || scope.Equals("outer", StringComparison.OrdinalIgnoreCase))
                     {
@@ -213,6 +214,7 @@ namespace Microsoft.Azure.Templates.Analyzer.Core
                         populatedNestedTemplate[functionsKey] = templateContext.OriginalTemplate.InsensitiveToken("functions");
                         populatedNestedTemplate[variablesKey] = templateContext.OriginalTemplate.InsensitiveToken("variables");
                         populatedNestedTemplate[parametersKey] = templateContext.OriginalTemplate.InsensitiveToken("parameters");
+                        nestedParameters = parameters;
                     }
                     else // scope is inner
                     {
@@ -220,21 +222,22 @@ namespace Microsoft.Azure.Templates.Analyzer.Core
                         (populatedNestedTemplate.InsensitiveToken("variables") as JObject)?.Merge(currentProcessedResource.InsensitiveToken("properties.variables"));
                         (populatedNestedTemplate.InsensitiveToken("functions") as JObject)?.Merge(currentProcessedResource.InsensitiveToken("properties.functions)"));
 
-                        // Pass parameters to child template as the 'parameters' argument
+                        // Wrap the inputs without changing the deployment seen by the parent's rules.
                         var parametersToPass = currentProcessedResource.InsensitiveToken("properties.parameters");
-
                         if (parametersToPass != null)
                         {
-                            parametersToPass["parameters"] = parametersToPass;
-                            parametersToPass["$schema"] = "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#";
-                            parametersToPass["contentVersion"] = "1.0.0.0";
-                            parameters = JsonConvert.SerializeObject(parametersToPass);
+                            nestedParameters = new JObject
+                            {
+                                ["$schema"] = "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+                                ["contentVersion"] = "1.0.0.0",
+                                ["parameters"] = parametersToPass.DeepClone()
+                            }.ToString(Formatting.None);
                         }
                     }
 
                     string jsonPopulatedNestedTemplate = JsonConvert.SerializeObject(populatedNestedTemplate);
 
-                    IEnumerable<IEvaluation> result = AnalyzeAllIncludedTemplates(jsonPopulatedNestedTemplate, parameters, templateFilePath, templateContext, nestedTemplate.Path);
+                    IEnumerable<IEvaluation> result = AnalyzeAllIncludedTemplates(jsonPopulatedNestedTemplate, nestedParameters, templateFilePath, templateContext, nestedTemplate.Path);
                     evaluations = evaluations.Concat(result);
                 }
                 return evaluations;
