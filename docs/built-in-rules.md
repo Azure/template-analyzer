@@ -23,7 +23,7 @@ Remote debugging requires inbound ports to be opened on an API app. These ports 
 ### TA-000003: FTPS only should be required in your API app
 Enable FTPS enforcement for enhanced security.
 
-**Recommendation**: To [enforce FTPS](https://docs.microsoft.com/azure/app-service/deploy-ftp?tabs=portal#enforce-ftps), in the [Microsoft.Web/sites/config resource properties](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig), add (or update) the *ftpsState* property, setting its value to `"FtpsOnly"` or `"Disabled"` if you don't need FTPS enabled.
+**Recommendation**: To [enforce FTPS](https://docs.microsoft.com/azure/app-service/deploy-ftp?tabs=portal#enforce-ftps), set `ftpsState` to `"FtpsOnly"` or `"Disabled"` in the site's `properties.siteConfig` or in the properties of the [Microsoft.Web/sites/config resource named `web`](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig).
 #### Severity: 1
 
 ### TA-000004: API app should only be accessible over HTTPS
@@ -35,7 +35,7 @@ API apps should require HTTPS to ensure connections are made to the expected ser
 ### TA-000005: Latest TLS version should be used in your API app
 API apps should require the latest TLS version.
 
-**Recommendation**: To [enforce the latest TLS version](https://docs.microsoft.com/azure/app-service/configure-ssl-bindings#enforce-tls-versions), in the [Microsoft.Web/sites/config resource properties](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig), add (or update) the *minTlsVersion* property, setting its value to `1.2`.
+**Recommendation**: To [enforce the latest TLS version](https://docs.microsoft.com/azure/app-service/configure-ssl-bindings#enforce-tls-versions), set `minTlsVersion` to `"1.2"` or `"1.3"` in the site's `properties.siteConfig` or in the properties of the [Microsoft.Web/sites/config resource named `web`](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig).
 #### Severity: 1
 
 ### TA-000006: CORS should not allow every resource to access your API app
@@ -59,7 +59,7 @@ Remote debugging requires inbound ports to be opened on a function app. These po
 ### TA-000009: FTPS only should be required in your function app
 Enable FTPS enforcement for enhanced security.
 
-**Recommendation**: To [enforce FTPS](https://docs.microsoft.com/azure/app-service/deploy-ftp?tabs=portal#enforce-ftps), in the [Microsoft.Web/sites/config resource properties](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig), add (or update) the *ftpsState* property, setting its value to `"FtpsOnly"` or `"Disabled"` if you don't need FTPS enabled.
+**Recommendation**: To [enforce FTPS](https://docs.microsoft.com/azure/app-service/deploy-ftp?tabs=portal#enforce-ftps), set `ftpsState` to `"FtpsOnly"` or `"Disabled"` in the site's `properties.siteConfig` or in the properties of the [Microsoft.Web/sites/config resource named `web`](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig).
 #### Severity: 1
 
 ### TA-000010: Function app should only be accessible over HTTPS
@@ -71,7 +71,7 @@ Function apps should require HTTPS to ensure connections are made to the expecte
 ### TA-000011: Latest TLS version should be used in your function app
 Function apps should require the latest TLS version.
 
-**Recommendation**: To [enforce the latest TLS version](https://docs.microsoft.com/azure/app-service/configure-ssl-bindings#enforce-tls-versions), in the [Microsoft.Web/sites/config resource properties](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig), add (or update) the *minTlsVersion* property, setting its value to `1.2`.
+**Recommendation**: To [enforce the latest TLS version](https://docs.microsoft.com/azure/app-service/configure-ssl-bindings#enforce-tls-versions), set `minTlsVersion` to `"1.2"` or `"1.3"` in the site's `properties.siteConfig` or in the properties of the [Microsoft.Web/sites/config resource named `web`](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig).
 #### Severity: 1
 
 ### TA-000012: CORS should not allow every resource to access your function app
@@ -95,7 +95,7 @@ Remote debugging requires inbound ports to be opened on a web application. These
 ### TA-000015: FTPS only should be required in your web app
 Enable FTPS enforcement for enhanced security.
 
-**Recommendation**: To [enforce FTPS](https://docs.microsoft.com/azure/app-service/deploy-ftp?tabs=portal#enforce-ftps), in the [Microsoft.Web/sites/config resource properties](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig), add (or update) the *ftpsState* property, setting its value to `"FtpsOnly"` or `"Disabled"` if you don't need FTPS enabled.
+**Recommendation**: To [enforce FTPS](https://docs.microsoft.com/azure/app-service/deploy-ftp?tabs=portal#enforce-ftps), set `ftpsState` to `"FtpsOnly"` or `"Disabled"` in the site's `properties.siteConfig` or in the properties of the [Microsoft.Web/sites/config resource named `web`](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig).
 #### Severity: 1
 
 ### TA-000016: Web apps should only be accessible over HTTPS
@@ -107,8 +107,7 @@ Web apps should require HTTPS to ensure connections are made to the expected ser
 ### TA-000017: Latest TLS version should be used in your web app
 Web apps should require the latest TLS version.
 
-**Recommendation**: 
-To [enforce the latest TLS version](https://docs.microsoft.com/azure/app-service/configure-ssl-bindings#enforce-tls-versions), in the [Microsoft.Web/sites/config resource properties](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig), add (or update) the *minTlsVersion* property, setting its value to `1.2`.
+**Recommendation**: To [enforce the latest TLS version](https://docs.microsoft.com/azure/app-service/configure-ssl-bindings#enforce-tls-versions), set `minTlsVersion` to `"1.2"` or `"1.3"` in the site's `properties.siteConfig` or in the properties of the [Microsoft.Web/sites/config resource named `web`](https://docs.microsoft.com/azure/templates/microsoft.web/sites/config-web?tabs=json#SiteConfig).
 #### Severity: 1
 
 ### TA-000018: CORS should not allow every resource to access your web apps

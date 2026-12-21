@@ -81,7 +81,7 @@
     {
       "type": "Microsoft.Web/sites/config",
       "apiVersion": "2019-08-01",
-      "name": "sitesConfig/desiredFtpsState",
+      "name": "withoutSpecifyingPropertiesForSitesConfig/web",
       "kind": "api",
       "location": "[parameters('location')]",
       "properties": {
@@ -123,7 +123,7 @@
     {
       "type": "Microsoft.Web/sites/config",
       "apiVersion": "2019-08-01",
-      "name": "sitesConfigDependingOnAResourceWithoutKindProperty/desiredFtpsState",
+      "name": "misingKindPropertyAndFtpsState/web",
       "location": "[parameters('location')]",
       "properties": {
         "ftpsState": "FtpsOnly"

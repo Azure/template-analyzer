@@ -1,0 +1,11 @@
+[
+  {
+    "Template": "FunctionAppFTPS.json",
+    "ReportedFailures": [
+      {
+        "LineNumber": 12,
+        "Description": "An app setting named ftpsState does not override siteConfig.ftpsState"
+      }
+    ]
+  }
+]

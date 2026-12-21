@@ -41,3 +41,11 @@ resource functionAppConfigNoTls 'Microsoft.Web/sites/config@2022-09-01' = {
   properties: {
   }
 }
+
+resource functionAppSettings 'Microsoft.Web/sites/config@2022-09-01' = {
+  parent: functionAppTls10
+  name: 'appsettings'
+  properties: {
+    minTlsVersion: '1.2'
+  }
+}

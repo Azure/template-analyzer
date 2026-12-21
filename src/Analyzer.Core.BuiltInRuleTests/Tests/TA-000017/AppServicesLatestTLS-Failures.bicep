@@ -41,3 +41,19 @@ resource webAppConfigNoTls 'Microsoft.Web/sites/config@2022-09-01' = {
   properties: {
   }
 }
+
+resource webAppSettings 'Microsoft.Web/sites/config@2022-09-01' = {
+  parent: webAppTls10
+  name: 'appsettings'
+  properties: {
+    minTlsVersion: '1.2'
+  }
+}
+
+resource webAppOtherConfig 'Microsoft.Web/sites/config@2022-09-01' = {
+  parent: webAppSeparateConfigTls10
+  name: 'notweb'
+  properties: {
+    minTlsVersion: '1.3'
+  }
+}

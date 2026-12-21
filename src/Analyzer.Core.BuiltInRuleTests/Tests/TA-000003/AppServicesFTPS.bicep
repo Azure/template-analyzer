@@ -23,7 +23,14 @@ resource undesiredFtpsState 'Microsoft.Web/sites@2019-08-01' = {
   location: location
   properties: {
     siteConfig: {
-      ftpsState: 'undesiredValue'
+      ftpsState: 'AllAllowed'
+    }
+  }
+
+  resource settings 'config' = {
+    name: 'appsettings'
+    properties: {
+      ftpsState: 'Disabled'
     }
   }
 }
@@ -60,7 +67,7 @@ resource withoutSpecifyingPropertiesForSitesConfig 'Microsoft.Web/sites@2019-08-
 
 resource sitesConfig_desiredFtpsState 'Microsoft.Web/sites/config@2019-08-01' = {
   kind: 'api'
-  name: 'sitesConfig/desiredFtpsState'
+  name: 'withoutSpecifyingPropertiesForSitesConfig/web'
   location: location
   properties: {
     ftpsState: 'FtpsOnly'
@@ -98,7 +105,7 @@ resource misingKindPropertyAndFtpsState 'Microsoft.Web/sites@2019-08-01' = {
 }
 
 resource sitesConfigDependingOnAResourceWithoutKindProperty_desiredFtpsState 'Microsoft.Web/sites/config@2019-08-01' = {
-  name: 'sitesConfigDependingOnAResourceWithoutKindProperty/desiredFtpsState'
+  name: 'misingKindPropertyAndFtpsState/web'
   location: location
   properties: {
     ftpsState: 'FtpsOnly'
