@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.Azure.Templates.Analyzer.Types;
 
@@ -14,6 +13,25 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports
     /// </summary>
     public class ReportsHelper
     {
+        private readonly HashSet<Finding> reportedFindings = new();
+
+        private sealed record Finding(string RuleId, SourceLocation[] Locations)
+        {
+            public bool Equals(Finding other) =>
+                other is not null && RuleId == other.RuleId && Locations.SequenceEqual(other.Locations);
+
+            public override int GetHashCode()
+            {
+                var hash = new HashCode();
+                hash.Add(RuleId);
+                foreach (var location in Locations)
+                {
+                    hash.Add(location);
+                }
+                return hash.ToHashCode();
+            }
+        }
+
         /// <summary>
         /// Get all distinct results in an evaluation bucketed by source location file
         /// </summary>
@@ -39,6 +57,24 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports
             IEnumerable<string> filesToSkip,
             out int passedEvaluations)
         {
+            return new ReportsHelper().GetNewResultsByFile(evaluations, filesToSkip, out passedEvaluations);
+        }
+
+        /// <summary>
+        /// Remembers each rule and its failed source locations across writes by the same report writer.
+        /// </summary>
+        /// <param name="evaluations">Evaluations for the current template and parameter file.</param>
+        /// <param name="passedEvaluations">Number of passed evaluations in this call only.</param>
+        /// <returns>Previously unreported findings grouped by source file.</returns>
+        internal Dictionary<string, List<(IEvaluation, IList<Result>)>> GetNewResultsByFile(
+            IEnumerable<IEvaluation> evaluations, out int passedEvaluations) =>
+            GetNewResultsByFile(evaluations, Array.Empty<string>(), out passedEvaluations);
+
+        private Dictionary<string, List<(IEvaluation, IList<Result>)>> GetNewResultsByFile(
+            IEnumerable<IEvaluation> evaluations,
+            IEnumerable<string> filesToSkip,
+            out int passedEvaluations)
+        {
             var resultsByFile = new Dictionary<string, List<(IEvaluation, IList<Result>)>>();
             passedEvaluations = 0;
 
@@ -48,8 +84,14 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports
                 {
                     (var actualFile, var failedResults) = GetResultsByFileInternal(evaluation);
 
-                    // A file's results may have already been output if analyzing directory
                     if (filesToSkip.Contains(actualFile))
+                    {
+                        continue;
+                    }
+
+                    // Different parameter files can produce new findings in a previously reported template or module.
+                    var finding = new Finding(evaluation.RuleId, failedResults.Select(result => result.SourceLocation).ToArray());
+                    if (!reportedFindings.Add(finding))
                     {
                         continue;
                     }
@@ -58,13 +100,7 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports
                     {
                         resultsByFile[actualFile] = new List<(IEvaluation, IList<Result>)>();
                     }
-
-                    // Skip any evaluations with duplicate results (i.e. two source locations from other templates refer to same result)
-                    if (!resultsByFile[actualFile].Any(resultsTuple => evaluation.RuleId.Equals(resultsTuple.Item1.RuleId)
-                        && Enumerable.SequenceEqual(resultsTuple.Item2, failedResults)))
-                    {
-                        resultsByFile[actualFile].Add((evaluation, failedResults));
-                    }
+                    resultsByFile[actualFile].Add((evaluation, failedResults));
                 }
                 else
                 {

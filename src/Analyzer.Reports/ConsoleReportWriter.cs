@@ -16,12 +16,12 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports
         internal static string IndentedNewLine = Environment.NewLine + "\t";
         internal static string TwiceIndentedNewLine = Environment.NewLine + "\t\t";
 
-        private readonly List<string> filesAlreadyOutput = new List<string>();
+        private readonly ReportsHelper reports = new();
 
         /// <inheritdoc/>
         public void WriteResults(IEnumerable<Types.IEvaluation> evaluations, IFileInfo templateFile, IFileInfo parametersFile = null)
         {
-            var resultsByFile = ReportsHelper.GetResultsByFile(evaluations, filesAlreadyOutput, out int passedEvaluations);
+            var resultsByFile = reports.GetNewResultsByFile(evaluations, out int passedEvaluations);
 
             // output files in sorted order, but always output root first and regardless if no results
             var filesWithResults = resultsByFile.Keys.ToList();
@@ -69,8 +69,6 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports
                 }
                 Console.WriteLine(fileMetadata);
             }
-
-            filesAlreadyOutput.AddRange(filesWithResults);
 
             Console.WriteLine($"\tRules passed: {passedEvaluations}");
         }

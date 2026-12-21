@@ -31,6 +31,33 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports.UnitTests
             AssertConsoleLog(output, evaluations);
         }
 
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void WriteResults_MultipleParameterFiles_ReportsDistinctFindingsOnce(bool prodFirst)
+        {
+            var originalOut = Console.Out;
+            using var output = new StringWriter();
+            try
+            {
+                Console.SetOut(output);
+                using var writer = new ConsoleReportWriter();
+                Utilities.WriteParameterScenarios(writer, prodFirst);
+            }
+            finally
+            {
+                Console.SetOut(originalOut);
+            }
+
+            var log = output.ToString();
+            var scenarios = log.Split("Parameters File: ").Skip(1).ToList();
+            scenarios.Should().HaveCount(2);
+            scenarios.Single(s => s.Contains("parameters-dev.json")).Should().Contain("CHECK-MONITOR:").And.Contain("Line: 13");
+            scenarios.Single(s => s.Contains("parameters-prod.json")).Should().Contain("CHECK-BACKUP:").And.Contain("Line: 14");
+            log.Should().Contain("Line: 7", Exactly.Once());
+            log.Should().Contain("Line: 8", Exactly.Once());
+        }
+
         private void AssertConsoleLog(StringWriter output, IEnumerable<Types.IEvaluation> testcases)
         {
             var outputString = output.ToString();
