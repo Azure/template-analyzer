@@ -9,6 +9,7 @@ using System.Reflection;
 using Microsoft.Azure.Templates.Analyzer.Types;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Microsoft.Azure.Templates.Analyzer.Core.UnitTests
 {
@@ -110,6 +111,96 @@ namespace Microsoft.Azure.Templates.Analyzer.Core.UnitTests
 
             Assert.AreEqual(expectedLineNumbers.Count, failingLines.Count);
             Assert.IsTrue(expectedLineNumbers.SequenceEqual(failingLines));
+        }
+
+        [TestMethod]
+        public void AnalyzeTemplate_SiblingBicepModules_UseIndependentParameters()
+        {
+            string filePath = Path.GetFullPath(Path.Combine("templates", "SiblingModules.bicep"));
+
+            CollectionAssert.AreEqual(new[] { true, false }, AnalyzeHttpsOnly(string.Empty, filePath));
+        }
+
+        [TestMethod]
+        [DataRow(true, null, new[] { true, false, false }, DisplayName = "Supplied input does not reach the next inner or outer deployment")]
+        [DataRow(false, null, new[] { false, true, false }, DisplayName = "Reversing the inner deployments preserves their results")]
+        [DataRow(false, """{ "parameters": { "flag": { "value": true } } }""", new[] { false, true, true }, DisplayName = "Only outer scope inherits the supplied parent input")]
+        public void AnalyzeTemplate_NestedDeployments_UseParametersInScope(bool suppliedFirst, string parameters, bool[] expected)
+        {
+            var siteTemplate = JObject.Parse("""
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": { "flag": { "type": "bool", "defaultValue": false } },
+                  "resources": [{
+                    "type": "Microsoft.Web/sites", "apiVersion": "2022-09-01", "name": "site", "location": "eastus",
+                    "properties": { "httpsOnly": "[parameters('flag')]" }
+                  }]
+                }
+                """);
+
+            JObject Deployment(string name, string scope) => JObject.FromObject(new
+            {
+                type = "Microsoft.Resources/deployments",
+                apiVersion = "2022-09-01",
+                name,
+                properties = new
+                {
+                    mode = "Incremental",
+                    expressionEvaluationOptions = new { scope },
+                    template = siteTemplate
+                }
+            });
+
+            var supplied = Deployment("supplied", "inner");
+            supplied["properties"]["parameters"] = JObject.Parse("""{ "flag": { "value": true } }""");
+            var defaulted = Deployment("defaulted", "inner");
+            var inherited = Deployment("inherited", "outer");
+            var parent = (JObject)siteTemplate.DeepClone();
+            parent["resources"] = suppliedFirst
+                ? new JArray(supplied, defaulted, inherited)
+                : new JArray(defaulted, supplied, inherited);
+
+            CollectionAssert.AreEqual(expected, AnalyzeHttpsOnly(parent.ToString(), "main.json", parameters));
+        }
+
+        private static bool[] AnalyzeHttpsOnly(string template, string filePath, string parameters = null)
+        {
+            var analyzer = TemplateAnalyzer.Create(includeNonSecurityRules: false, includePowerShellRules: false);
+            analyzer.FilterRules(new ConfigurationDefinition
+            {
+                InclusionsConfigurationDefinition = new() { Ids = ["TA-000016"] }
+            });
+
+            return analyzer.AnalyzeTemplate(template, filePath, parameters)
+                .Where(evaluation => evaluation.HasResults)
+                .Select(evaluation => evaluation.Passed)
+                .ToArray();
+        }
+
+        [TestMethod]
+        public void AnalyzeTemplate_InnerDeployment_DoesNotAddWrapperFieldsToItsParameters()
+        {
+            const string rules = """
+                [{
+                  "id": "TEST-INPUTS", "name": "DeploymentInputs", "severity": 2,
+                  "shortDescription": "Check deployment inputs", "fullDescription": "Check deployment inputs",
+                  "evaluation": {
+                    "resourceType": "Microsoft.Resources/deployments",
+                    "allOf": [
+                      { "path": "properties.parameters.location.value", "equals": "location" },
+                      { "path": "properties.parameters.parameters", "exists": false },
+                      { "path": "properties.parameters.$schema", "exists": false },
+                      { "path": "properties.parameters.contentVersion", "exists": false }
+                    ]
+                  }
+                }]
+                """;
+            string filePath = Path.Combine("templates", "ParameterPassingFail.json");
+            var analyzer = TemplateAnalyzer.Create(false, false, rules);
+            var deployment = analyzer.AnalyzeTemplate(File.ReadAllText(filePath), filePath).Single(e => e.HasResults);
+
+            Assert.IsTrue(deployment.Passed);
         }
 
         [TestMethod]
