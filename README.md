@@ -49,6 +49,8 @@ If a resource name cannot be resolved from the available inputs (for example, an
 ### Output
 Results can be output in plain text to the console, or output to a file in SARIF format. Template Analyzer will exit with an error code if any errors or violations are found during a scan.
 
+When a scan finds multiple parameter files, both formats include distinct findings from all of them. A rule that fails at the same set of source locations is reported only once, even when several templates reference the same module.
+
 #### Console
 Template Analyzer outputs the results of violated rules, the corresponding line numbers where rules failed, and a recommendation to remediate each violation.
 

@@ -23,7 +23,7 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports
         internal const string UriBaseIdString = "ROOTPATH";
         internal const string PeriodString = ".";
 
-        private readonly List<string> filesAlreadyOutput = new List<string>();
+        private readonly ReportsHelper reports = new();
         private readonly IFileInfo reportFile;
         private readonly Stream reportFileStream;
         private readonly StreamWriter outputTextWriter;
@@ -66,7 +66,7 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports
         {
             this.RootPath ??= templateFile.DirectoryName;
 
-            var resultsByFile = ReportsHelper.GetResultsByFile(evaluations, filesAlreadyOutput);
+            var resultsByFile = reports.GetNewResultsByFile(evaluations, out _);
 
             // output files in sorted order, but always output root first
             var filesWithResults = resultsByFile.Keys.ToList();
@@ -131,8 +131,6 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports
                     totalResults++;
                 }
             }
-
-            filesAlreadyOutput.AddRange(filesWithResults);
         }
 
         internal string RootPath

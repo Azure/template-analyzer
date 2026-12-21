@@ -39,6 +39,23 @@ namespace Microsoft.Azure.Templates.Analyzer.Reports.UnitTests
         }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void WriteResults_MultipleParameterFiles_ReportsDistinctFindingsOnce(bool prodFirst)
+        {
+            var memStream = new MemoryStream();
+            using (var writer = SetupWriter(memStream))
+            {
+                Utilities.WriteParameterScenarios(writer, prodFirst);
+            }
+
+            var sarifLog = JsonConvert.DeserializeObject<SarifLog>(Encoding.UTF8.GetString(memStream.ToArray()));
+            sarifLog.Runs.Single().Results
+                .Select(result => (result.RuleId, result.Locations.Single().PhysicalLocation.Region.StartLine))
+                .Should().BeEquivalentTo(new[] { ("CHECK-MONITOR", 13), ("CHECK-BACKUP", 14), ("CHECK-MODULE", 7), ("CHECK-MODULE", 8) });
+        }
+
+        [TestMethod]
         public void IsSubPath_Tests()
         {
             var rootDir = Path.GetTempPath();
