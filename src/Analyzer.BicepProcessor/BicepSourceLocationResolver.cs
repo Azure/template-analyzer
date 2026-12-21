@@ -2,7 +2,6 @@
 // Licensed under the MIT License.
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Bicep.Core.Extensions;
@@ -77,8 +76,7 @@ namespace Microsoft.Azure.Templates.Analyzer.BicepProcessor
                 var modulePath = moduleMetadata.Modules[bestMatch.SourceLine];
                 if (modulePath.EndsWith(".json") && File.Exists(modulePath))
                 {
-                    var templateContext = ArmTemplateContextCache.GetArmTemplateContext(modulePath);
-                    var jsonSourceLocationResolver = new JsonSourceLocationResolver(templateContext);
+                    var jsonSourceLocationResolver = this.metadata.ArmModuleResolvers.GetOrAdd(modulePath, CreateArmModuleResolver);
                     var lineNumber = jsonSourceLocationResolver.ResolveSourceLocation(pathInExpandedTemplate)?.LineNumber;
 
                     // Fall back to location of module reference in parent file if failing to get line number
@@ -94,38 +92,22 @@ namespace Microsoft.Azure.Templates.Analyzer.BicepProcessor
             return new SourceLocation(matchFullFilePath, bestMatch.SourceLine + 1); // convert line number back to 1-indexing
         }
 
-        private static class ArmTemplateContextCache
+        private static JsonSourceLocationResolver CreateArmModuleResolver(string templatePath)
         {
-            private static readonly Dictionary<string, TemplateContext> Cache = new();
+            // Resolve paths relative to the ARM module, not the parent Bicep template.
+            var templateString = File.ReadAllText(templatePath);
+            var armTemplateProcessor = new ArmTemplateProcessor(templateString);
+            var expandedTemplate = armTemplateProcessor.ProcessTemplate(null);
 
-            public static TemplateContext GetArmTemplateContext(string templatePath)
+            return new JsonSourceLocationResolver(new TemplateContext
             {
-                if (!Cache.ContainsKey(templatePath))
-                {
-                    // Create a new JsonSourceLocationResolver where the top-level template is the ARM module (not the parent Bicep)
-                    var templateString = File.ReadAllText(templatePath);
-                    var armTemplateProcessor = new ArmTemplateProcessor(templateString);
-                    var templatejObject = armTemplateProcessor.ProcessTemplate(null);
-
-                    var templateContext = new TemplateContext
-                    {
-                        OriginalTemplate = JObject.Parse(templateString),
-                        ExpandedTemplate = templatejObject,
-                        IsMainTemplate = true,
-                        ResourceMappings = armTemplateProcessor.ResourceMappings,
-                        TemplateIdentifier = templatePath,
-                        IsBicep = false,
-                        BicepMetadata = null,
-                        PathPrefix = string.Empty,
-                        ParentContext = null
-                    };
-
-                    // Assumption: template has already been parsed by Bicep library and is valid
-                    Cache[templatePath] = templateContext;
-                }
-
-                return Cache[templatePath];
-            }
+                OriginalTemplate = JObject.Parse(templateString),
+                ExpandedTemplate = expandedTemplate,
+                IsMainTemplate = true,
+                ResourceMappings = armTemplateProcessor.ResourceMappings,
+                TemplateIdentifier = templatePath,
+                PathPrefix = string.Empty
+            });
         }
     }
 }

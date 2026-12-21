@@ -2,8 +2,10 @@
 // Licensed under the MIT License.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using Bicep.Core.Emit;
+using Microsoft.Azure.Templates.Analyzer.Utilities;
 
 namespace Microsoft.Azure.Templates.Analyzer.BicepProcessor
 {
@@ -21,6 +23,9 @@ namespace Microsoft.Azure.Templates.Analyzer.BicepProcessor
         /// Maps line numbers from resultant compiled ARM template back to original Bicep source files
         /// </summary>
         public SourceMap SourceMap;
+
+        // Each rule gets a new Bicep resolver, but all rules in this compilation share the same ARM modules.
+        internal ConcurrentDictionary<string, JsonSourceLocationResolver> ArmModuleResolvers { get; } = new();
     }
 
     /// <summary>
