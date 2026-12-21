@@ -3,7 +3,10 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using Microsoft.Azure.Templates.Analyzer.BicepProcessor;
+using Microsoft.Azure.Templates.Analyzer.Core;
+using Microsoft.Azure.Templates.Analyzer.Types;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
 
@@ -20,6 +23,19 @@ namespace Analyzer.BicepProcessor.UnitTests
             param secret string = 'default'
             """;
 
+        private const string HttpsOnlyRule = """
+            [
+              {
+                "id": "TEST-HTTPS", "name": "HttpsOnly", "severity": 2,
+                "shortDescription": "Require HTTPS.", "fullDescription": "HTTPS must be enabled.",
+                "evaluation": {
+                  "resourceType": "Microsoft.Web/sites",
+                  "allOf": [ { "path": "properties.httpsOnly", "equals": true } ]
+                }
+              }
+            ]
+            """;
+
         private string directory;
         private string templatePath;
 
@@ -34,6 +50,61 @@ namespace Analyzer.BicepProcessor.UnitTests
         public void TearDown()
         {
             Directory.Delete(this.directory, recursive: true);
+        }
+
+        [TestMethod]
+        public void AnalyzeTemplate_LoadedJsonChanges_UsesTheCurrentValue()
+        {
+            var analyzer = TemplateAnalyzer.Create(false, false, HttpsOnlyRule);
+            string path = this.WriteFile("site.bicep", """
+                resource site 'Microsoft.Web/sites@2022-03-01' = {
+                  name: 'site'
+                  location: 'eastus'
+                  properties: {
+                    httpsOnly: loadJsonContent('input.json').flag
+                  }
+                }
+                """);
+
+            bool Passes() => analyzer.AnalyzeTemplate(string.Empty, path).Single(e => e.HasResults).Passed;
+
+            this.WriteFile("input.json", """{"flag":true}""");
+            Assert.IsTrue(Passes());
+            this.WriteFile("input.json", """{"flag":false}""");
+            Assert.IsFalse(Passes());
+        }
+
+        [TestMethod]
+        public void AnalyzeTemplate_ArmModuleLinesChange_ReportsTheCurrentSourceLocation()
+        {
+            var analyzer = TemplateAnalyzer.Create(false, false, HttpsOnlyRule);
+            string path = this.WriteFile("wrapper.bicep", "module site './site.json' = { name: 'site' }\n");
+            const string module = """
+                {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "resources": [{
+                    "type": "Microsoft.Web/sites", "apiVersion": "2022-03-01",
+                    "name": "site", "location": "eastus",
+                    "properties": {
+                      "httpsOnly": false
+                    }
+                  }]
+                }
+                """;
+            string modulePath = this.WriteFile("site.json", module);
+
+            void AssertFailure(int expectedLine)
+            {
+                var location = analyzer.AnalyzeTemplate(string.Empty, path)
+                    .Single(e => !e.Passed).GetFailedResults().Single().SourceLocation;
+                Assert.AreEqual(modulePath, location.FilePath);
+                Assert.AreEqual(expectedLine, location.LineNumber);
+            }
+
+            AssertFailure(8);
+            this.WriteFile("site.json", "\n\n\n" + module);
+            AssertFailure(11);
         }
 
         [TestMethod]

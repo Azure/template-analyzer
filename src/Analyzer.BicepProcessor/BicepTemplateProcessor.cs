@@ -74,27 +74,29 @@ namespace Microsoft.Azure.Templates.Analyzer.BicepProcessor
             .AddSingleton<BicepCompiler>();
 
         private static readonly Regex IsModuleRegistryPathRegex = new("^br(:[\\w.]+\\/|\\/public:)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
-        private static BicepCompiler BicepCompiler = null;
+
+        // The compiler holds the source file factory, which holds the auxiliary file cache.
+        // Scope all three to one compilation without rebuilding the registry and resource type providers.
+        private static readonly ServiceProvider TemplateServices = new ServiceCollection()
+            .AddBicepCore()
+            .AddScoped<IAuxiliaryFileCache, AuxiliaryFileCache>()
+            .AddScoped<ISourceFileFactory, SourceFileFactory>()
+            .AddScoped<BicepCompiler>()
+            .BuildServiceProvider();
 
         /// <summary>
         /// Converts Bicep template into JSON template and returns it as a string and its source map
         /// </summary>
         /// <param name="bicepPath">The Bicep template file path.</param>
         /// <returns>The compiled template as a <c>JSON</c> string and its source map.</returns>
+        /// <remarks>Files loaded by the template (for example, with <c>loadJsonContent</c>) are read on each compilation.</remarks>
 #pragma warning disable VSTHRD002 // Avoid problematic synchronous waits
         public static (string, BicepMetadata) ConvertBicepToJson(string bicepPath)
         {
-            if (BicepCompiler == null)
-            {
-                var serviceCollection = new ServiceCollection();
-                serviceCollection.AddBicepCore();
-
-                var services = serviceCollection.BuildServiceProvider();
-                BicepCompiler = services.GetRequiredService<BicepCompiler>();
-            }
-
+            using var scope = TemplateServices.CreateScope();
+            var compiler = scope.ServiceProvider.GetRequiredService<BicepCompiler>();
             using var stringWriter = new StringWriter();
-            var compilation = BicepCompiler.CreateCompilation(new Uri(bicepPath)).Result;
+            var compilation = compiler.CreateCompilation(new Uri(bicepPath)).Result;
             var emitter = new TemplateEmitter(compilation.GetEntrypointSemanticModel());
             var emitResult = emitter.Emit(stringWriter);
 
@@ -148,7 +150,8 @@ namespace Microsoft.Azure.Templates.Analyzer.BicepProcessor
                     .ToDictionary(c => c.moduleLine, c => c.modulePath);
 
                     return new SourceFileModuleInfo(pathRelativeToEntryPoint, modules);
-                });
+                })
+                .ToArray();
 
             var bicepMetadata = new BicepMetadata()
             {
