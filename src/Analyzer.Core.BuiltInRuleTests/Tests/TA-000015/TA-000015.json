@@ -4,7 +4,7 @@
     "ReportedFailures": [
       {
         "LineNumber": 97,
-        "Description": "siteConfig.ftpsState set to an undesired value in a resource that does not define a 'kind' property"
+        "Description": "Neither appsettings nor notweb overrides siteConfig.ftpsState on a site without kind"
       }
     ]
   },

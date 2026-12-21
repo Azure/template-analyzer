@@ -78,7 +78,7 @@
       "apiVersion": "2019-08-01",
       "type": "Microsoft.Web/sites/config",
       "kind": "api",
-      "name": "sitesConfig/desiredFtpsState",
+      "name": "withoutSpecifyingPropertiesForSitesConfig/web",
       "location": "[parameters('location')]",
       "dependsOn": [
         "[resourceId('Microsoft.Web/sites', 'withoutSpecifyingPropertiesForSitesConfig')]"
@@ -94,9 +94,23 @@
       "location": "[parameters('location')]",
       "properties": {
         "siteConfig": {
-          "ftpsState": "undesiredValue"
+          "ftpsState": "AllAllowed"
         }
-      }
+      },
+      "resources": [
+        {
+          "apiVersion": "2019-08-01",
+          "type": "config",
+          "name": "appsettings",
+          "properties": { "ftpsState": "Disabled" }
+        },
+        {
+          "apiVersion": "2019-08-01",
+          "type": "config",
+          "name": "notweb",
+          "properties": { "ftpsState": "FtpsOnly" }
+        }
+      ]
     },
     {
       "apiVersion": "2019-08-01",
@@ -120,7 +134,7 @@
     {
       "apiVersion": "2019-08-01",
       "type": "Microsoft.Web/sites/config",
-      "name": "sitesConfigDependingOnAResourceWithoutKindProperty/desiredFtpsState",
+      "name": "misingKindPropertyAndFtpsState/web",
       "location": "[parameters('location')]",
       "dependsOn": [
         "[resourceId('Microsoft.Web/sites', 'misingKindPropertyAndFtpsState')]"

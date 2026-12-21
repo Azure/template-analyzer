@@ -4,7 +4,8 @@
     "ReportedFailures": [
       {
         "LineNumber": 6,
-        "Description": "properties.siteConfig.minTlsVersion set to 1.0 in apiAppTls10"
+        "ValueOrigin": "ResolvedExpression",
+        "Description": "An app setting named minTlsVersion does not override TLS 1.0 in apiAppTls10"
       },
       {
         "LineNumber": 15,
@@ -12,18 +13,22 @@
       },
       {
         "LineNumber": 20,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.siteConfig.minTlsVersion missing in apiAppSeparateConfigTls10"
       },
       {
         "LineNumber": 29,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.minTlsVersion set to 1.0 in apiAppConfigTls10"
       },
       {
         "LineNumber": 33,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.siteConfig.minTlsVersion missing in apiAppSeparateConfigNoTls"
       },
       {
         "LineNumber": 41,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.minTlsVersion missing in apiAppConfigNoTls"
       }
     ]

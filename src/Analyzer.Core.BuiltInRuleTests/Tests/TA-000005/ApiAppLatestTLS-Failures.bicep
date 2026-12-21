@@ -41,3 +41,11 @@ resource apiAppConfigNoTls 'Microsoft.Web/sites/config@2022-09-01' = {
   properties: {
   }
 }
+
+resource apiAppSettings 'Microsoft.Web/sites/config@2022-09-01' = {
+  parent: apiAppTls10
+  name: 'appsettings'
+  properties: {
+    minTlsVersion: '1.2'
+  }
+}

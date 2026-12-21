@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "resources": [
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2022-09-01",
+      "name": "ftpsInAppSettings",
+      "kind": "functionapp",
+      "properties": {
+        "siteConfig": {
+          "ftpsState": "AllAllowed"
+        }
+      },
+      "resources": [
+        {
+          "type": "config",
+          "apiVersion": "2022-09-01",
+          "name": "appsettings",
+          "properties": { "ftpsState": "Disabled" }
+        }
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2022-09-01",
+      "name": "ftpsInWebConfig",
+      "kind": "functionapp",
+      "properties": {},
+      "resources": [
+        {
+          "type": "config",
+          "apiVersion": "2022-09-01",
+          "name": "web",
+          "properties": { "ftpsState": "FtpsOnly" }
+        }
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2022-09-01",
+      "name": "ftpsInSiteConfig",
+      "kind": "functionapp",
+      "properties": {
+        "siteConfig": { "ftpsState": "Disabled" }
+      }
+    }
+  ]
+}

@@ -78,7 +78,7 @@
       "apiVersion": "2019-08-01",
       "type": "Microsoft.Web/sites/config",
       "kind": "api",
-      "name": "sitesConfig/desiredFtpsState",
+      "name": "withoutSpecifyingPropertiesForSitesConfig/web",
       "location": "[parameters('location')]",
       "dependsOn": [
         "[resourceId('Microsoft.Web/sites', 'withoutSpecifyingPropertiesForSitesConfig')]"
@@ -120,7 +120,7 @@
     {
       "apiVersion": "2019-08-01",
       "type": "Microsoft.Web/sites/config",
-      "name": "sitesConfigDependingOnAResourceWithoutKindProperty/desiredFtpsState",
+      "name": "misingKindPropertyAndFtpsState/web",
       "location": "[parameters('location')]",
       "dependsOn": [
         "[resourceId('Microsoft.Web/sites', 'misingKindPropertyAndFtpsState')]"

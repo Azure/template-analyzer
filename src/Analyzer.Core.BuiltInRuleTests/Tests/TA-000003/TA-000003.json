@@ -25,7 +25,8 @@
       },
       {
         "LineNumber": 26,
-        "Description": "siteConfig.ftpsState set to an undesired value"
+        "ValueOrigin": "ResolvedExpression",
+        "Description": "An app setting named ftpsState does not override siteConfig.ftpsState"
       }
     ]
   },

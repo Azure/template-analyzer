@@ -4,7 +4,8 @@
     "ReportedFailures": [
       {
         "LineNumber": 6,
-        "Description": "properties.siteConfig.minTlsVersion set to 1.0 in webAppTls10"
+        "ValueOrigin": "ResolvedExpression",
+        "Description": "An app setting named minTlsVersion does not override TLS 1.0 in webAppTls10"
       },
       {
         "LineNumber": 15,
@@ -12,18 +13,22 @@
       },
       {
         "LineNumber": 20,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.siteConfig.minTlsVersion missing in webAppSeparateConfigTls10"
       },
       {
         "LineNumber": 29,
-        "Description": "properties.minTlsVersion set to 1.0 in webAppConfigTls10"
+        "ValueOrigin": "ResolvedExpression",
+        "Description": "A config named notweb does not override TLS 1.0 in webAppConfigTls10"
       },
       {
         "LineNumber": 33,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.siteConfig.minTlsVersion missing in webAppSeparateConfigNoTls"
       },
       {
         "LineNumber": 41,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.minTlsVersion missing in webAppConfigNoTls"
       }
     ]
@@ -41,18 +46,22 @@
       },
       {
         "LineNumber": 18,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.siteConfig.minTlsVersion missing in webAppSeparateConfigTls10"
       },
       {
         "LineNumber": 26,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.minTlsVersion set to 1.0 in webAppConfigTls10"
       },
       {
         "LineNumber": 30,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.siteConfig.minTlsVersion missing in webAppSeparateConfigNoTls"
       },
       {
         "LineNumber": 37,
+        "ValueOrigin": "ResolvedExpression",
         "Description": "properties.minTlsVersion missing in webAppConfigNoTls"
       }
     ]
